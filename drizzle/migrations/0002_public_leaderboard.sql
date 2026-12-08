@@ -1,0 +1,1 @@
+grant execute on function public.leaderboard(int) to anon;
