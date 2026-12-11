@@ -150,13 +150,50 @@
 }
 
 @layer base {
-  * {
+  *,
+  *::before,
+  *::after {
     border-color: var(--color-border);
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    caret-color: transparent;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
 
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  html,
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    touch-action: pan-x pan-y;
+    -webkit-tap-highlight-color: transparent;
+    cursor: default;
+  }
+
+  a,
+  button,
+  [role="button"],
+  [role="tab"],
+  summary {
+    cursor: pointer;
+  }
+
+  input:not([readonly]),
+  textarea:not([readonly]),
+  [contenteditable="true"] {
+    user-select: text;
+    -webkit-user-select: text;
+    caret-color: auto;
+    cursor: text;
   }
 }
 
@@ -164,6 +201,32 @@
   0% { transform: rotateX(0); }
   50% { transform: rotateX(90deg); }
   100% { transform: rotateX(0); }
+}
+@keyframes tile-reveal-square {
+  0% {
+    transform: perspective(600px) rotateX(0deg) scale(1);
+    background-color: var(--tile-empty);
+    border-color: color-mix(in oklab, var(--foreground) 40%, transparent);
+    color: var(--foreground);
+  }
+  49.9% {
+    transform: perspective(600px) rotateX(90deg) scale(1.08);
+    background-color: var(--tile-empty);
+    border-color: color-mix(in oklab, var(--foreground) 40%, transparent);
+    color: var(--foreground);
+  }
+  50% {
+    transform: perspective(600px) rotateX(-90deg) scale(1.08);
+    background-color: var(--reveal-bg);
+    border-color: var(--reveal-border);
+    color: var(--reveal-text);
+  }
+  100% {
+    transform: perspective(600px) rotateX(0deg) scale(1);
+    background-color: var(--reveal-bg);
+    border-color: var(--reveal-border);
+    color: var(--reveal-text);
+  }
 }
 @keyframes tile-pop {
   0% { transform: scale(1); }
@@ -176,6 +239,9 @@
 }
 @utility animate-tile-flip {
   animation: tile-flip 0.5s ease-in-out both;
+}
+@utility animate-tile-reveal-square {
+  animation: tile-reveal-square 0.54s ease-in-out both;
 }
 @utility animate-tile-pop {
   animation: tile-pop 0.12s ease-out;
@@ -191,3 +257,38 @@ body { font-family: var(--font-sans); }
 body { font-size: 15px; }
 @keyframes float-y { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @utility animate-float { animation: float-y 4s ease-in-out infinite; }
+
+.board-fit-termo {
+  container-type: size;
+  --tile-size: clamp(28px, min((100cqw - 20px) / 5, (100cqh - 24px) / 6), 58px);
+}
+
+.board-fit-dueto {
+  container-type: size;
+  --tile-size: clamp(16px, min((100cqw - 34px) / 10, (100cqh - 32px) / 7), 50px);
+}
+
+.board-fit-quarteto {
+  container-type: size;
+  --tile-size: clamp(13px, min((100cqw - 30px) / 10, (100cqh - 46px) / 18), 40px);
+}
+
+@media (min-width: 1024px) {
+  .board-fit-quarteto {
+    --tile-size: clamp(22px, min((100cqw - 84px) / 20, (100cqh - 36px) / 9), 44px);
+  }
+}
+
+.board-finished-dueto {
+  --tile-size: clamp(18px, calc((100vw - 56px) / 10), 40px);
+}
+
+.board-finished-quarteto {
+  --tile-size: clamp(16px, calc((100vw - 48px) / 10), 36px);
+}
+
+@media (min-width: 1024px) {
+  .board-finished-quarteto {
+    --tile-size: clamp(24px, calc((100vw - 120px) / 20), 40px);
+  }
+}

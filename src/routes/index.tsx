@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ArrowRight, Users, Trophy, Swords } from "lucide-react";
+import { ArrowRight, Bot, CalendarDays, Users, Trophy, Swords } from "lucide-react";
 import { AuthModal } from "@/components/AuthModal";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -182,25 +182,76 @@ function Index() {
           })}
         </div>
 
-        <div className="mx-auto mt-12 grid max-w-2xl items-center gap-4 rounded-2xl bg-brand-soft p-6 sm:grid-cols-[auto_minmax(0,1fr)]">
-          <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-brand-dark">
-            <Users className="h-6 w-6" />
-          </span>
-          <div className="min-w-0">
-            <h3 className="text-lg font-semibold">Tem um código de convite?</h3>
-            <form onSubmit={join} className="mt-3 flex gap-2">
-              <Input
-                aria-label="Código da sala"
-                placeholder="Ex: A1B2C3"
-                value={code}
-                maxLength={6}
-                className="h-10 bg-card"
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-              />
-              <Button type="submit" disabled={code.length < 6}>
-                Entrar
-              </Button>
-            </form>
+        <div className="mx-auto mt-12 max-w-5xl space-y-5">
+          <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-primary/30 bg-brand-dark p-6 text-on-dark shadow-card sm:flex-row sm:items-center">
+            <div className="flex items-start gap-4 sm:items-center">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-brand-dark">
+                <CalendarDays className="h-6 w-6" />
+              </span>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-lg font-bold">Desafio Diário</h3>
+                  <span className="rounded-full bg-brand-deep px-2.5 py-0.5 text-xs font-semibold text-brand-vivid">
+                    Termo · Dueto · Quarteto
+                  </span>
+                </div>
+                <p className="mt-0.5 text-sm text-brand-gray">
+                  As mesmas palavras do dia para todo mundo, renovadas toda meia-noite, com estatísticas individuais por modo.
+                </p>
+              </div>
+            </div>
+            <div className="flex w-full shrink-0 flex-wrap gap-2 sm:w-auto">
+              {(Object.keys(MODES) as Mode[]).map((m) => (
+                <Button key={m} size="sm" variant={m === "termo" ? "default" : "outline"} className={m === "termo" ? "" : "border-brand-soft/30 bg-transparent text-on-dark hover:bg-brand-deep hover:text-on-dark"} asChild>
+                  <Link to="/desafio-diario" search={{ modo: m }}>
+                    {MODES[m].name}
+                  </Link>
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid items-center gap-4 rounded-2xl bg-brand-soft p-6 sm:grid-cols-[auto_minmax(0,1fr)]">
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-brand-dark">
+                <Bot className="h-6 w-6" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-lg font-semibold">Jogar Solo (vs IA)</h3>
+                <p className="text-sm text-muted-foreground">Treine contra o computador sem alterar o ranking.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {(Object.keys(MODES) as Mode[]).map((m) => (
+                    <Button key={m} variant="outline" size="sm" className="bg-card" asChild>
+                      <Link to="/solo" search={{ modo: m }}>
+                        {MODES[m].name}
+                      </Link>
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid items-center gap-4 rounded-2xl bg-brand-soft p-6 sm:grid-cols-[auto_minmax(0,1fr)]">
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-brand-dark">
+                <Users className="h-6 w-6" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-lg font-semibold">Tem um código de convite?</h3>
+                <form onSubmit={join} className="mt-3 flex gap-2">
+                  <Input
+                    aria-label="Código da sala"
+                    placeholder="Ex: A1B2C3"
+                    value={code}
+                    maxLength={6}
+                    className="h-10 bg-card"
+                    onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  />
+                  <Button type="submit" disabled={code.length < 6}>
+                    Entrar
+                  </Button>
+                </form>
+              </div>
+            </div>
           </div>
         </div>
       </section>

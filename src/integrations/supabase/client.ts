@@ -44,7 +44,17 @@ function createSupabaseFetch(supabaseUrl: string, supabaseKey: string): typeof f
 }
 
 
+function normalizeDoubleHashAuthUrl(): void {
+  if (typeof window === 'undefined') return;
+  const { hash, pathname, search } = window.location;
+  if (hash.startsWith('##')) {
+    const cleanHash = '#' + hash.replace(/^#+/, '');
+    window.history.replaceState(null, '', `${pathname}${search}${cleanHash}`);
+  }
+}
+
 function createSupabaseClient() {
+  normalizeDoubleHashAuthUrl();
   // Use import.meta.env for client-side (Vite build-time replacement)
   // Fall back to process.env for SSR (server-side rendering)
   const SUPABASE_URL =

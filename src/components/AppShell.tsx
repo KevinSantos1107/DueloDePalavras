@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { AuthScreen } from "./AuthScreen";
 import { Logo } from "./Logo";
+import { POST_AUTH_RETURN_KEY } from "@/lib/dailyChallenge";
 
 export function useProfile(id: string | undefined) {
   return useQuery({
@@ -45,6 +46,7 @@ export function useOnlineCount(userId: string | undefined) {
 
 const NAV = [
   { to: "/", label: "Início" },
+  { to: "/desafio-diario", label: "Desafio diário" },
   { to: "/ranking", label: "Ranking" },
   { to: "/como-jogar", label: "Como jogar" },
 ] as const;
@@ -57,7 +59,7 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-brand-deep bg-brand-dark/95 backdrop-blur">
-      <div className="mx-auto grid h-16 max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 md:grid-cols-[1fr_auto_1fr]">
+      <div className="mx-auto grid h-14 max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 sm:h-16 md:grid-cols-[1fr_auto_1fr]">
         <Link to="/" aria-label="LETRA DUEL — início" className="min-w-0">
           <Logo />
         </Link>
@@ -125,6 +127,11 @@ export function SiteHeader() {
               </span>
               <Link
                 to="/entrar"
+                onClick={() => {
+                  if (typeof window !== "undefined" && window.location.pathname === "/desafio-diario") {
+                    window.sessionStorage.setItem(POST_AUTH_RETURN_KEY, "/desafio-diario");
+                  }
+                }}
                 className="rounded-xl bg-primary px-4 py-2 text-[15px] font-semibold text-brand-dark transition hover:bg-brand-vivid active:scale-95"
               >
                 Entrar
@@ -147,7 +154,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
 }
 
 /** Pages that need a signed-in player. */
-export function AppShell({ children }: { children: (userId: string) => ReactNode }) {
+export function AppShell({ children, fullHeight }: { children: (userId: string) => ReactNode; fullHeight?: boolean }) {
   const { session, loading } = useAuth();
   const userId = session?.user.id;
   return (
@@ -156,6 +163,8 @@ export function AppShell({ children }: { children: (userId: string) => ReactNode
         <div className="flex min-h-[60vh] items-center justify-center text-muted-foreground">Carregando…</div>
       ) : !userId ? (
         <AuthScreen />
+      ) : fullHeight ? (
+        <main className="mx-auto max-w-6xl">{children(userId)}</main>
       ) : (
         <main className="mx-auto max-w-6xl px-4 py-8">{children(userId)}</main>
       )}

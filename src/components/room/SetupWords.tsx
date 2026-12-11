@@ -91,15 +91,15 @@ export function SetupWords({
           <Lock className="h-3.5 w-3.5" /> Só você vê. {oppReady ? `${oppName} já confirmou.` : `${oppName} está escolhendo.`}
         </p>
       </div>
-      <div className="flex flex-col items-center gap-3">
+      <div className="flex flex-col items-center gap-2.5 sm:gap-3 [--tile-size:clamp(28px,13vw,56px)]">
         {words.map((w, wi) => (
-          <div key={wi} className={"rounded-xl p-2 " + (wi === active ? "bg-mine-soft" : "")}>
-            <div className="flex gap-1.5">
+          <div key={wi} className={"rounded-xl p-1.5 sm:p-2 " + (wi === active ? "bg-mine-soft" : "")}>
+            <div className="flex gap-1 sm:gap-1.5">
               {w.map((l, i) => (
                 <Tile
                   key={i}
                   letter={l}
-                  size="lg"
+                  size="fluid"
                   selected={wi === active && sel === i}
                   onClick={() => {
                     setActive(wi);
@@ -114,7 +114,7 @@ export function SetupWords({
       <Button className="mx-auto flex" size="lg" onClick={() => void confirm()} disabled={busy}>
         {busy && <Loader2 className="h-4 w-4 animate-spin" />} Confirmar
       </Button>
-      <Keyboard marks={new Map()} onKey={onKey} disabled={busy} />
+      <Keyboard marks={new Map()} onKey={onKey} disabled={busy} compact />
     </div>
   );
 }

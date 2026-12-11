@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, Loader2 } from "lucide-react";
@@ -29,7 +29,7 @@ export const Route = createFileRoute("/sala/$roomId")({
 
 function RoomPage() {
   const { roomId } = Route.useParams();
-  return <AppShell>{(uid) => <RoomView key={roomId} roomId={roomId} userId={uid} />}</AppShell>;
+  return <AppShell fullHeight>{(uid) => <RoomView key={roomId} roomId={roomId} userId={uid} />}</AppShell>;
 }
 
 function RoomView({ roomId, userId }: { roomId: string; userId: string }) {
@@ -37,6 +37,24 @@ function RoomView({ roomId, userId }: { roomId: string; userId: string }) {
   const { room, guesses, secret, players } = useRoomData(roomId);
   const live = useRoomChannel(roomId, userId);
   const r = room.data;
+  const { setOppTyping } = live;
+  const clearOppTyping = useCallback(() => setOppTyping(null), [setOppTyping]);
+
+  // Hold the board briefly when a match finishes by solving so the final row flip animation completes.
+  const prevStatusRef = useRef<string | undefined>(undefined);
+  const [revealEndHold, setRevealEndHold] = useState(false);
+  useEffect(() => {
+    const status = r?.status;
+    const prev = prevStatusRef.current;
+    prevStatusRef.current = status;
+    if (prev === "playing" && status === "finished" && r?.win_reason === "solved") {
+      setRevealEndHold(true);
+      const t = setTimeout(() => setRevealEndHold(false), 1950);
+      return () => clearTimeout(t);
+    }
+    if (status !== "finished") setRevealEndHold(false);
+    return undefined;
+  }, [r?.status, r?.win_reason]);
 
   if (room.isLoading) return <p className="py-20 text-center text-muted-foreground">Carregando sala…</p>;
   if (!r)
@@ -52,38 +70,50 @@ function RoomView({ roomId, userId }: { roomId: string; userId: string }) {
   const amP1 = r.player1 === userId;
   const modeName = isMode(r.mode) ? MODES[r.mode].name : r.mode;
 
-  if (r.status === "waiting") return <WaitingInvite code={r.code ?? ""} roomId={r.id} modeName={modeName} />;
+  if (r.status === "waiting")
+    return (
+      <div className="px-4 py-8">
+        <WaitingInvite code={r.code ?? ""} roomId={r.id} modeName={modeName} />
+      </div>
+    );
 
   if (r.status === "setup")
     return (
-      <SetupWords
-        room={r}
-        myWords={secret.data?.displays}
-        myReady={amP1 ? r.p1_ready : r.p2_ready}
-        oppReady={amP1 ? r.p2_ready : r.p1_ready}
-        oppName={name(oppId)}
-        onSaved={() => {
-          void qc.invalidateQueries({ queryKey: ["secret", roomId] });
-          void qc.invalidateQueries({ queryKey: ["room", roomId] });
-        }}
-      />
+      <div className="px-4 py-6 sm:py-8">
+        <SetupWords
+          room={r}
+          myWords={secret.data?.displays}
+          myReady={amP1 ? r.p1_ready : r.p2_ready}
+          oppReady={amP1 ? r.p2_ready : r.p1_ready}
+          oppName={name(oppId)}
+          onSaved={() => {
+            void qc.invalidateQueries({ queryKey: ["secret", roomId] });
+            void qc.invalidateQueries({ queryKey: ["room", roomId] });
+          }}
+        />
+      </div>
     );
 
-  if (r.status === "playing")
+  if (r.status === "playing" || revealEndHold)
     return (
       <Battle
         room={r}
         userId={userId}
         guesses={guesses.data ?? []}
-        myDisplays={secret.data?.displays ?? []}
+        guessesLoaded={guesses.isFetched}
         oppName={name(oppId)}
         oppTyping={live.oppTyping}
         oppOnline={live.oppOnline}
         sendTyping={live.sendTyping}
+        clearOppTyping={clearOppTyping}
       />
     );
 
-  return <Result room={r} userId={userId} guesses={guesses.data ?? []} myName={name(userId)} oppName={name(oppId)} />;
+  return (
+    <div className="px-4 py-8">
+      <Result room={r} userId={userId} guesses={guesses.data ?? []} myName={name(userId)} oppName={name(oppId)} />
+    </div>
+  );
 }
 
 function WaitingInvite({ code, roomId, modeName }: { code: string; roomId: string; modeName: string }) {

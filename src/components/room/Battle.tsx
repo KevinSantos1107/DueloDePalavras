@@ -21,35 +21,48 @@ import { GridColumn } from "./GridColumn";
 import type { Guess, Room, Typing } from "./useRoom";
 
 const TIMEOUT_S = 90;
+const OPP_RESULT_DELAY_MS = 2500;
+const TURN_NOTICE_MS = 1400;
+const FLIP_HOLD_MS = 2100;
 
 export function Battle({
   room,
   userId,
   guesses,
-  myDisplays,
+  guessesLoaded,
   oppName,
   oppTyping,
   oppOnline,
   sendTyping,
+  clearOppTyping,
 }: {
   room: Room;
   userId: string;
   guesses: Guess[];
-  myDisplays: string[];
+  guessesLoaded: boolean;
   oppName: string;
   oppTyping: Typing | null;
   oppOnline: boolean;
   sendTyping: (t: Typing) => void;
+  clearOppTyping: () => void;
 }) {
   const size = isMode(room.mode) ? MODES[room.mode].size : 1;
-  const myTurn = room.current_turn === userId;
+  const isFinished = room.status === "finished";
+  const myTurn = !isFinished && room.current_turn === userId;
   const [tab, setTab] = useState<"mine" | "opp">("mine");
   const [draft, setDraft] = useState<Typing>({ letters: ["", "", "", "", ""], sel: 0 });
   const [busy, setBusy] = useState(false);
+  const [awaitingTurnSync, setAwaitingTurnSync] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [turnNotice, setTurnNotice] = useState(false);
+  const [animatingIds, setAnimatingIds] = useState<Set<string>>(() => new Set());
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const knownIdsRef = useRef<Set<string> | null>(null);
+  const preSubmitMineLenRef = useRef<number | null>(null);
 
-  const mine = guesses.filter((g) => g.user_id === userId);
-  const theirs = guesses.filter((g) => g.user_id !== userId);
+  const mine = useMemo(() => guesses.filter((g) => g.user_id === userId), [guesses, userId]);
+  const theirs = useMemo(() => guesses.filter((g) => g.user_id !== userId), [guesses, userId]);
   const solvedMine = useMemo(() => collectSolved(mine), [mine]);
   const solvedTheirs = useMemo(() => collectSolved(theirs), [theirs]);
   const marks = useMemo(() => keyMarks(mine, size), [mine, size]);
@@ -59,12 +72,88 @@ export function Battle({
     return () => clearInterval(t);
   }, []);
 
-  // Jump to my board when the turn comes back to me.
+  // Track newly added guesses to play the letter-by-letter square flip animation once.
+  useEffect(() => {
+    if (!guessesLoaded) return;
+    if (knownIdsRef.current === null) {
+      knownIdsRef.current = new Set(guesses.map((g) => g.id));
+      return;
+    }
+    const added: string[] = [];
+    for (const g of guesses) {
+      if (!knownIdsRef.current.has(g.id)) {
+        knownIdsRef.current.add(g.id);
+        added.push(g.id);
+      }
+    }
+    if (added.length === 0) return;
+
+    setAnimatingIds((prev) => {
+      const next = new Set(prev);
+      for (const id of added) next.add(id);
+      return next;
+    });
+
+    const t = setTimeout(() => {
+      setAnimatingIds((prev) => {
+        const next = new Set(prev);
+        for (const id of added) next.delete(id);
+        return next;
+      });
+    }, FLIP_HOLD_MS);
+    return () => clearTimeout(t);
+  }, [guesses, guessesLoaded]);
+
+  // Clear opponent live typing draft as soon as a new opponent guess lands.
+  const prevTheirsLen = useRef(theirs.length);
+  useEffect(() => {
+    if (theirs.length > prevTheirsLen.current) {
+      clearOppTyping();
+    }
+    prevTheirsLen.current = theirs.length;
+  }, [theirs.length, clearOppTyping]);
+
+  // Reset draft only once our submitted guess appears (prevents flashing an extra blank row).
+  useEffect(() => {
+    if (preSubmitMineLenRef.current !== null && mine.length > preSubmitMineLenRef.current) {
+      preSubmitMineLenRef.current = null;
+      const empty = { letters: ["", "", "", "", ""], sel: 0 };
+      setDraft(empty);
+      sendTyping(empty);
+    }
+  }, [mine.length, sendTyping]);
+
+  // Wait for opponent's flip animation + brief read time before switching back to my board.
   const prevTurn = useRef(room.current_turn);
   useEffect(() => {
-    if (prevTurn.current !== room.current_turn && myTurn) setTab("mine");
+    const turnChanged = prevTurn.current !== room.current_turn;
     prevTurn.current = room.current_turn;
-  }, [room.current_turn, myTurn]);
+    if (turnChanged) setAwaitingTurnSync(false);
+
+    if (isFinished) return;
+    const changedToMe = turnChanged && myTurn;
+    if (!changedToMe) return;
+
+    const delay = tabRef.current === "opp" ? OPP_RESULT_DELAY_MS : 0;
+    let hideTimer: ReturnType<typeof setTimeout> | undefined;
+    const switchTimer = setTimeout(() => {
+      setTab("mine");
+      setTurnNotice(true);
+      hideTimer = setTimeout(() => setTurnNotice(false), TURN_NOTICE_MS);
+    }, delay);
+
+    return () => {
+      clearTimeout(switchTimer);
+      if (hideTimer) clearTimeout(hideTimer);
+    };
+  }, [room.current_turn, myTurn, isFinished]);
+
+  useEffect(() => {
+    if (!turnNotice) return;
+    const close = () => setTurnNotice(false);
+    window.addEventListener("pointerdown", close, { once: true });
+    return () => window.removeEventListener("pointerdown", close);
+  }, [turnNotice]);
 
   function update(t: Typing) {
     setDraft(t);
@@ -74,15 +163,20 @@ export function Battle({
   async function submit(): Promise<void> {
     const word = draft.letters.join("");
     if (word.length !== 5) { toast.error("Preencha os 5 quadrados."); return; }
+    preSubmitMineLenRef.current = mine.length;
     setBusy(true);
     const { error } = await supabase.rpc("submit_guess", { p_room: room.id, p_guess: word });
     setBusy(false);
-    if (error) { toast.error(errorMessage(error)); return; }
-    update({ letters: ["", "", "", "", ""], sel: 0 });
+    if (error) {
+      preSubmitMineLenRef.current = null;
+      toast.error(errorMessage(error));
+      return;
+    }
+    setAwaitingTurnSync(true);
   }
 
   function onKey(k: string): void {
-    if (!myTurn || busy) return;
+    if (!myTurn || busy || awaitingTurnSync || isFinished) return;
     setTab("mine");
     if (k === "Enter") return void submit();
     if (k === "ArrowLeft") return update({ ...draft, sel: Math.max(0, draft.sel - 1) });
@@ -92,8 +186,9 @@ export function Battle({
   usePhysicalKeys(onKey);
 
   const idle = Math.floor((now - new Date(room.last_activity).getTime()) / 1000);
-  const canClaim = !myTurn && idle >= TIMEOUT_S;
-  const tileSize = size === 4 ? "sm" : size === 2 ? "md" : "lg";
+  const canClaim = !isFinished && !myTurn && idle >= TIMEOUT_S;
+  const showMyDraft = myTurn && !awaitingTurnSync && !isFinished;
+  const boardFitClass = size === 4 ? "board-fit-quarteto" : size === 2 ? "board-fit-dueto" : "board-fit-termo";
 
   async function claim() {
     const { data, error } = await supabase.rpc("claim_timeout", { p_room: room.id });
@@ -107,91 +202,150 @@ export function Battle({
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
-      <div
-        key={room.current_turn ?? "x"}
-        className={cn(
-          "flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-on-dark animate-in fade-in slide-in-from-top-2 duration-500",
-          myTurn ? "bg-primary text-brand-dark" : "bg-brand-ink",
-        )}
-        role="status"
-      >
-        <span className="flex items-center gap-2 text-lg font-bold">
-          <span className={cn("h-2.5 w-2.5 rounded-full", myTurn ? "animate-pulse bg-brand-dark" : "bg-brand-gray")} />
-          {myTurn ? "É sua vez!" : "Vez do adversário"}
-        </span>
-        <span className="flex items-center gap-1 text-sm opacity-90">
-          {oppOnline ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
-          {oppName} {oppOnline ? "online" : "offline"}
-        </span>
-      </div>
-
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1" role="tablist">
-        <TabBtn active={tab === "mine"} onClick={() => setTab("mine")} live={myTurn} tone="mine">
-          Seu tabuleiro · {solvedMine.size}/{size}
-        </TabBtn>
-        <TabBtn active={tab === "opp"} onClick={() => setTab("opp")} live={!myTurn} tone="opponent">
-          Tabuleiro de {oppName} · {solvedTheirs.size}/{size}
-        </TabBtn>
-      </div>
-
-      {tab === "mine" ? (
-        <div className={cn("grid gap-2", size === 1 ? "grid-cols-1" : size === 2 ? "grid-cols-2" : "grid-cols-2 lg:grid-cols-4")}>
-          {Array.from({ length: size }).map((_, i) => (
-            <GridColumn
-              key={i}
-              index={i}
-              guesses={mine}
-              solvedWord={solvedMine.get(i)}
-              draft={myTurn ? draft : null}
-              onSelect={(s) => update({ ...draft, sel: s })}
-              tileSize={tileSize}
-              tone="mine"
-              label={`Palavra ${i + 1} de ${oppName}`}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className={cn("grid gap-2", size === 1 ? "grid-cols-1" : size === 2 ? "grid-cols-2" : "grid-cols-2 lg:grid-cols-4")}>
-          {Array.from({ length: size }).map((_, i) => (
-            <GridColumn
-              key={i}
-              index={i}
-              guesses={theirs}
-              solvedWord={solvedTheirs.get(i)}
-              draft={!myTurn ? (oppTyping ?? { letters: ["", "", "", "", ""], sel: -1 }) : null}
-              tileSize={tileSize}
-              tone="opponent"
-              label={`Sua palavra: ${myDisplays[i] ?? ""}`}
-            />
-          ))}
+    <div
+      className={cn(
+        "mx-auto flex h-[calc(100dvh-3.5rem)] w-full flex-col gap-1.5 overflow-hidden px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:h-[calc(100dvh-4rem)] sm:gap-2.5 sm:px-4 sm:py-3",
+        size === 4 ? "max-w-6xl" : "max-w-4xl",
+      )}
+    >
+      {turnNotice && (
+        <div
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center animate-in fade-in duration-150"
+          role="alert"
+        >
+          <div className="pointer-events-auto rounded-2xl border border-primary/40 bg-brand-dark/95 px-6 py-3 text-center text-on-dark shadow-glow backdrop-blur-xs animate-in zoom-in-95 duration-150">
+            <p className="text-base font-bold tracking-tight text-brand-vivid">Sua vez!</p>
+          </div>
         </div>
       )}
 
-      <Keyboard marks={marks} onKey={onKey} disabled={!myTurn || busy} />
-
-      <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-        {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-        {canClaim && (
-          <Button variant="outline" size="sm" onClick={() => void claim()}>
-            {oppName} está inativo — reivindicar vitória por W.O.
-          </Button>
+      <div
+        key={isFinished ? "done" : (room.current_turn ?? "x")}
+        className={cn(
+          "flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-on-dark animate-in fade-in slide-in-from-top-2 duration-500 sm:px-4 sm:py-2.5",
+          isFinished ? "bg-brand-dark" : myTurn ? "bg-primary text-brand-dark" : "bg-brand-ink",
         )}
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button variant="ghost" size="sm">
-              <Flag className="h-4 w-4" /> Desistir
+        role="status"
+      >
+        <span className="flex min-w-0 items-center gap-1.5 text-sm font-bold sm:gap-2 sm:text-base">
+          <span
+            className={cn(
+              "h-2 w-2 shrink-0 rounded-full sm:h-2.5 sm:w-2.5",
+              isFinished ? "bg-brand-vivid" : myTurn ? "animate-pulse bg-brand-dark" : "bg-brand-gray",
+            )}
+          />
+          <span className="truncate">{isFinished ? "Partida finalizada!" : myTurn ? "É sua vez!" : "Vez do adversário"}</span>
+        </span>
+        <div className="flex shrink-0 items-center gap-1.5 text-xs sm:gap-2 sm:text-sm">
+          <span className="flex items-center gap-1 opacity-90">
+            {oppOnline ? <Wifi className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> : <WifiOff className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
+            <span className="max-w-20 truncate sm:max-w-32">{oppName}</span>
+            <span className="hidden sm:inline">{oppOnline ? "online" : "offline"}</span>
+          </span>
+          {canClaim && (
+            <Button variant="secondary" size="sm" className="h-7 px-2 text-[11px]" onClick={() => void claim()}>
+              W.O.
             </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogTitle>Desistir da partida?</AlertDialogTitle>
-            <AlertDialogDescription>Você perde a partida e os pontos de derrota.</AlertDialogDescription>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Continuar jogando</AlertDialogCancel>
-              <AlertDialogAction onClick={() => void forfeit()}>Desistir</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+          )}
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={isFinished}
+                aria-label="Desistir"
+                className={cn(
+                  "h-7 px-2 text-xs",
+                  myTurn ? "text-brand-dark hover:bg-brand-dark/10" : "text-on-dark hover:bg-white/10",
+                )}
+              >
+                <Flag className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Desistir</span>
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogTitle>Desistir da partida?</AlertDialogTitle>
+              <AlertDialogDescription>Você perde a partida e os pontos de derrota.</AlertDialogDescription>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Continuar jogando</AlertDialogCancel>
+                <AlertDialogAction onClick={() => void forfeit()}>Desistir</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      </div>
+
+      <div className="grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-secondary p-1" role="tablist">
+        <TabBtn active={tab === "mine"} onClick={() => setTab("mine")} live={myTurn} tone="mine">
+          Seu tabuleiro · {solvedMine.size}/{size}
+        </TabBtn>
+        <TabBtn active={tab === "opp"} onClick={() => setTab("opp")} live={!isFinished && !myTurn} tone="opponent">
+          {oppName} · {solvedTheirs.size}/{size}
+        </TabBtn>
+      </div>
+
+      <div className={cn("min-h-0 flex-1", boardFitClass)}>
+        {tab === "mine" ? (
+          <div
+            className={cn(
+              "grid h-full min-h-0",
+              size === 1
+                ? "grid-cols-1"
+                : size === 2
+                  ? "grid-cols-2 gap-1.5 sm:gap-3"
+                  : "grid-cols-2 grid-rows-2 gap-1.5 sm:gap-2.5 lg:grid-cols-4 lg:grid-rows-1",
+            )}
+          >
+            {Array.from({ length: size }).map((_, i) => (
+              <GridColumn
+                key={i}
+                index={i}
+                guesses={mine}
+                solvedWord={solvedMine.get(i)}
+                draft={showMyDraft ? draft : null}
+                onSelect={(s) => update({ ...draft, sel: s })}
+                tileSize="fluid"
+                compact
+                tone="mine"
+                animatingIds={animatingIds}
+              />
+            ))}
+          </div>
+        ) : (
+          <div
+            className={cn(
+              "grid h-full min-h-0",
+              size === 1
+                ? "grid-cols-1"
+                : size === 2
+                  ? "grid-cols-2 gap-1.5 sm:gap-3"
+                  : "grid-cols-2 grid-rows-2 gap-1.5 sm:gap-2.5 lg:grid-cols-4 lg:grid-rows-1",
+            )}
+          >
+            {Array.from({ length: size }).map((_, i) => (
+              <GridColumn
+                key={i}
+                index={i}
+                guesses={theirs}
+                solvedWord={solvedTheirs.get(i)}
+                draft={!isFinished && !myTurn ? (oppTyping ?? { letters: ["", "", "", "", ""], sel: -1 }) : null}
+                tileSize="fluid"
+                compact
+                tone="opponent"
+                animatingIds={animatingIds}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="shrink-0">
+        {busy && (
+          <div className="mb-1 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Enviando…
+          </div>
+        )}
+        <Keyboard marks={marks} onKey={onKey} disabled={!showMyDraft || busy} compact />
       </div>
     </div>
   );
@@ -223,7 +377,7 @@ function TabBtn({
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        "flex min-w-0 items-center justify-center gap-2 rounded-lg px-2 py-2 text-sm font-medium transition active:scale-95",
+        "flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition active:scale-95 sm:gap-2 sm:py-1.5 sm:text-sm",
         active ? "bg-primary text-brand-dark shadow-xs" : "text-muted-foreground hover:text-foreground",
       )}
     >
