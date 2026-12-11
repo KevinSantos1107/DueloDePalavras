@@ -4,6 +4,8 @@ import { Tile } from "@/components/game/Tile";
 import { cn } from "@/lib/utils";
 import type { Guess, Typing } from "./useRoom";
 
+const MIN_ROWS = 6;
+
 export function GridColumn({
   index,
   guesses,
@@ -29,10 +31,12 @@ export function GridColumn({
 }) {
   const rows = guesses.filter((g) => g.feedback[index]);
   const isSolved = Boolean(solvedWord) || rows.some((g) => g.feedback[index]?.every((m) => m === "c"));
+  const showDraft = !isSolved && draft !== null;
+  const emptyCount = Math.max(0, MIN_ROWS - rows.length - (showDraft ? 1 : 0));
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
-  }, [rows.length, isSolved]);
+  }, [rows.length, isSolved, showDraft]);
 
   return (
     <div
@@ -70,10 +74,18 @@ export function GridColumn({
           compact ? "gap-[2px] sm:gap-1" : "max-h-[42vh] gap-1",
         )}
       >
-        {rows.map((g) => {
+        {rows.map((g, rowIdx) => {
           const animate = animatingIds?.has(g.id);
+          const isExtraRow = rowIdx >= MIN_ROWS;
           return (
-            <div key={g.id} className={cn("flex", compact ? "gap-[2px] sm:gap-1" : "gap-1")}>
+            <div
+              key={g.id}
+              className={cn(
+                "flex",
+                compact ? "gap-[2px] sm:gap-1" : "gap-1",
+                isExtraRow && "animate-in fade-in slide-in-from-top-1 duration-300",
+              )}
+            >
               {Array.from(g.guess).map((l, i) => (
                 <Tile
                   key={i}
@@ -86,8 +98,14 @@ export function GridColumn({
             </div>
           );
         })}
-        {!isSolved && draft && (
-          <div className={cn("flex", compact ? "gap-[2px] sm:gap-1" : "gap-1")}>
+        {showDraft && (
+          <div
+            className={cn(
+              "flex",
+              compact ? "gap-[2px] sm:gap-1" : "gap-1",
+              rows.length >= MIN_ROWS && "animate-in fade-in slide-in-from-top-1 duration-300",
+            )}
+          >
             {draft.letters.map((l, i) => (
               <Tile
                 key={i}
@@ -99,9 +117,13 @@ export function GridColumn({
             ))}
           </div>
         )}
-        {rows.length === 0 && !draft && !isSolved && (
-          <p className="px-2 py-3 text-center text-[11px] text-muted-foreground sm:text-xs">Nenhuma tentativa ainda</p>
-        )}
+        {Array.from({ length: emptyCount }).map((_, idx) => (
+          <div key={`empty-${idx}`} className={cn("flex", compact ? "gap-[2px] sm:gap-1" : "gap-1")}>
+            {Array.from({ length: 5 }).map((__, i) => (
+              <Tile key={i} letter="" size={tileSize} />
+            ))}
+          </div>
+        ))}
       </div>
     </div>
   );

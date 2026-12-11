@@ -21,9 +21,9 @@ import { GridColumn } from "./GridColumn";
 import type { Guess, Room, Typing } from "./useRoom";
 
 const TIMEOUT_S = 90;
-const OPP_RESULT_DELAY_MS = 2500;
+const OPP_RESULT_DELAY_MS = 3200; // ~1.66s tile reveal + ~1.5s reading pause
 const TURN_NOTICE_MS = 1400;
-const FLIP_HOLD_MS = 2100;
+const FLIP_HOLD_MS = 1800;
 
 export function Battle({
   room,
@@ -55,11 +55,13 @@ export function Battle({
   const [awaitingTurnSync, setAwaitingTurnSync] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [turnNotice, setTurnNotice] = useState(false);
+  const [isRevealingMine, setIsRevealingMine] = useState(false);
   const [animatingIds, setAnimatingIds] = useState<Set<string>>(() => new Set());
   const tabRef = useRef(tab);
   tabRef.current = tab;
   const knownIdsRef = useRef<Set<string> | null>(null);
   const preSubmitMineLenRef = useRef<number | null>(null);
+  const oppHoldUntilRef = useRef<number>(0);
 
   const mine = useMemo(() => guesses.filter((g) => g.user_id === userId), [guesses, userId]);
   const theirs = useMemo(() => guesses.filter((g) => g.user_id !== userId), [guesses, userId]);
@@ -104,39 +106,50 @@ export function Battle({
     return () => clearTimeout(t);
   }, [guesses, guessesLoaded]);
 
-  // Clear opponent live typing draft as soon as a new opponent guess lands.
+  // Clear opponent live typing draft and start reveal hold as soon as a new opponent guess lands.
   const prevTheirsLen = useRef(theirs.length);
   useEffect(() => {
     if (theirs.length > prevTheirsLen.current) {
       clearOppTyping();
+      oppHoldUntilRef.current = Date.now() + OPP_RESULT_DELAY_MS;
     }
     prevTheirsLen.current = theirs.length;
   }, [theirs.length, clearOppTyping]);
 
-  // Reset draft only once our submitted guess appears (prevents flashing an extra blank row).
+  // Reset draft and hold new row until the flip animation finishes (prevents row-reset jitter).
   useEffect(() => {
     if (preSubmitMineLenRef.current !== null && mine.length > preSubmitMineLenRef.current) {
       preSubmitMineLenRef.current = null;
       const empty = { letters: ["", "", "", "", ""], sel: 0 };
       setDraft(empty);
       sendTyping(empty);
+      setIsRevealingMine(true);
+      const t = setTimeout(() => setIsRevealingMine(false), FLIP_HOLD_MS);
+      return () => clearTimeout(t);
     }
+    return undefined;
   }, [mine.length, sendTyping]);
 
-  // Wait for opponent's flip animation + brief read time before switching back to my board.
+  // Wait for opponent's flip animation (~1.66s) + ~1.5s read time before switching back to my board.
   const prevTurn = useRef(room.current_turn);
+  const pendingTurnSwitchRef = useRef(false);
   useEffect(() => {
     const turnChanged = prevTurn.current !== room.current_turn;
     prevTurn.current = room.current_turn;
-    if (turnChanged) setAwaitingTurnSync(false);
+    if (turnChanged) {
+      setAwaitingTurnSync(false);
+      if (!isFinished && myTurn) {
+        pendingTurnSwitchRef.current = true;
+      }
+    }
 
-    if (isFinished) return;
-    const changedToMe = turnChanged && myTurn;
-    if (!changedToMe) return;
+    if (isFinished || !myTurn || !pendingTurnSwitchRef.current) return;
 
-    const delay = tabRef.current === "opp" ? OPP_RESULT_DELAY_MS : 0;
+    const remainingOppHold = Math.max(0, oppHoldUntilRef.current - Date.now());
+    const delay = tabRef.current === "opp" ? Math.max(OPP_RESULT_DELAY_MS, remainingOppHold) : 0;
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
     const switchTimer = setTimeout(() => {
+      pendingTurnSwitchRef.current = false;
       setTab("mine");
       setTurnNotice(true);
       hideTimer = setTimeout(() => setTurnNotice(false), TURN_NOTICE_MS);
@@ -146,7 +159,7 @@ export function Battle({
       clearTimeout(switchTimer);
       if (hideTimer) clearTimeout(hideTimer);
     };
-  }, [room.current_turn, myTurn, isFinished]);
+  }, [room.current_turn, myTurn, isFinished, theirs.length]);
 
   useEffect(() => {
     if (!turnNotice) return;
@@ -187,7 +200,7 @@ export function Battle({
 
   const idle = Math.floor((now - new Date(room.last_activity).getTime()) / 1000);
   const canClaim = !isFinished && !myTurn && idle >= TIMEOUT_S;
-  const showMyDraft = myTurn && !awaitingTurnSync && !isFinished;
+  const showMyDraft = myTurn && !awaitingTurnSync && !isRevealingMine && !isFinished;
   const boardFitClass = size === 4 ? "board-fit-quarteto" : size === 2 ? "board-fit-dueto" : "board-fit-termo";
 
   async function claim() {

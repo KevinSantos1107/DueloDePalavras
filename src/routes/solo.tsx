@@ -29,9 +29,9 @@ export const Route = createFileRoute("/solo")({
 });
 
 const emptyRow = () => ["", "", "", "", ""];
-const OPP_RESULT_DELAY_MS = 2500;
+const OPP_RESULT_DELAY_MS = 3200;
 const TURN_NOTICE_MS = 1400;
-const FLIP_HOLD_MS = 2100;
+const FLIP_HOLD_MS = 1800;
 const FINISH_REVEAL_MS = 1950;
 
 function SoloPage() {
