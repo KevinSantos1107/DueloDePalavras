@@ -154,7 +154,7 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <AuthProvider>
         <Outlet />
-        <Toaster position="top-center" />
+        <Toaster position="top-center" visibleToasts={1} duration={1400} swipeDirections={["top", "left", "right"]} />
       </AuthProvider>
     </QueryClientProvider>
   );

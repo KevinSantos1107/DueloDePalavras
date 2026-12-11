@@ -232,6 +232,11 @@ function DailyBoard({
     }
   }, [dateKey, wordsByMode, userId, authLoading]);
 
+  // Close auth modal automatically once signed in.
+  useEffect(() => {
+    if (userId && authOpen) setAuthOpen(false);
+  }, [userId, authOpen]);
+
   // Load private store for authenticated users and migrate anonymous localStorage attempts across all modes on login.
   const metaDaily = user?.user_metadata?.["daily_challenge"];
   const migratedRef = useRef<string | null>(null);
@@ -247,10 +252,21 @@ function DailyBoard({
       });
       return;
     }
-    if (authOpen) setAuthOpen(false);
 
-    const metaStore = sanitizeDailyStore(metaDaily);
-    const localStore = loadLocalDailyStore(userId);
+    const dropStaleToday = (store: DailyStore): DailyStore => {
+      const records: Record<string, DailyRecord> = {};
+      for (const [k, rec] of Object.entries(store.records)) {
+        const expected = wordsByMode[rec.mode];
+        if (rec.date === dateKey && (rec.words.length !== expected.length || rec.words.some((w, i) => w !== expected[i]))) {
+          continue;
+        }
+        records[k] = rec;
+      }
+      return { records };
+    };
+
+    const metaStore = dropStaleToday(sanitizeDailyStore(metaDaily));
+    const localStore = dropStaleToday(loadLocalDailyStore(userId));
     let merged = mergeDailyStores(metaStore, localStore);
 
     if (migratedRef.current !== `${userId}:${dateKey}`) {
@@ -286,7 +302,7 @@ function DailyBoard({
     }
 
     setUserStore(merged);
-  }, [authLoading, userId, metaDaily, dateKey, wordsByMode, anonByMode, authOpen, mode]);
+  }, [authLoading, userId, metaDaily, dateKey, wordsByMode, anonByMode]);
 
   function getRecordFor(m: Mode): DailyRecord {
     const words = wordsByMode[m];
@@ -344,7 +360,10 @@ function DailyBoard({
       status: nextRec.status,
     };
     const key = dailyRecordKey(cleanRec.date, cleanRec.mode);
-    const nextStore = mergeDailyStores(userStore, { records: { [key]: cleanRec } });
+    const nextStore = mergeDailyStores(
+      { records: { ...userStore.records, [key]: cleanRec } },
+      { records: { [key]: cleanRec } },
+    );
     setUserStore(nextStore);
     saveAnonDailyRecord({ ...cleanRec, ownerId: userId });
     void persistUserDailyStore(userId, nextStore);
