@@ -53,9 +53,9 @@ export function Battle({
   const [draft, setDraft] = useState<Typing>({ letters: ["", "", "", "", ""], sel: 0 });
   const [busy, setBusy] = useState(false);
   const [awaitingTurnSync, setAwaitingTurnSync] = useState(false);
+  const [pendingSubmitLetters, setPendingSubmitLetters] = useState<string[] | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [turnNotice, setTurnNotice] = useState(false);
-  const [isRevealingMine, setIsRevealingMine] = useState(false);
   const [animatingIds, setAnimatingIds] = useState<Set<string>>(() => new Set());
   const tabRef = useRef(tab);
   tabRef.current = tab;
@@ -116,19 +116,21 @@ export function Battle({
     prevTheirsLen.current = theirs.length;
   }, [theirs.length, clearOppTyping]);
 
-  // Reset draft and hold new row until the flip animation finishes (prevents row-reset jitter).
+  // Reset draft only once our submitted guess appears in `mine` (prevents word disappearing before flip).
   useEffect(() => {
     if (preSubmitMineLenRef.current !== null && mine.length > preSubmitMineLenRef.current) {
       preSubmitMineLenRef.current = null;
+      setPendingSubmitLetters(null);
       const empty = { letters: ["", "", "", "", ""], sel: 0 };
       setDraft(empty);
       sendTyping(empty);
-      setIsRevealingMine(true);
-      const t = setTimeout(() => setIsRevealingMine(false), FLIP_HOLD_MS);
-      return () => clearTimeout(t);
     }
-    return undefined;
   }, [mine.length, sendTyping]);
+
+  // Ensure awaitingTurnSync clears whenever turn leaves us or returns to us.
+  useEffect(() => {
+    if (!myTurn) setAwaitingTurnSync(false);
+  }, [myTurn]);
 
   // Wait for opponent's flip animation (~1.66s) + ~1.5s read time before switching back to my board.
   const prevTurn = useRef(room.current_turn);
@@ -145,8 +147,8 @@ export function Battle({
 
     if (isFinished || !myTurn || !pendingTurnSwitchRef.current) return;
 
-    const remainingOppHold = Math.max(0, oppHoldUntilRef.current - Date.now());
-    const delay = tabRef.current === "opp" ? Math.max(OPP_RESULT_DELAY_MS, remainingOppHold) : 0;
+    const remainingOppHold = oppHoldUntilRef.current - Date.now();
+    const delay = tabRef.current === "opp" ? (remainingOppHold > 0 ? remainingOppHold : OPP_RESULT_DELAY_MS) : 0;
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
     const switchTimer = setTimeout(() => {
       pendingTurnSwitchRef.current = false;
@@ -177,19 +179,21 @@ export function Battle({
     const word = draft.letters.join("");
     if (word.length !== 5) { toast.error("Preencha os 5 quadrados."); return; }
     preSubmitMineLenRef.current = mine.length;
+    setPendingSubmitLetters(draft.letters);
+    setAwaitingTurnSync(true);
     setBusy(true);
     const { error } = await supabase.rpc("submit_guess", { p_room: room.id, p_guess: word });
     setBusy(false);
     if (error) {
       preSubmitMineLenRef.current = null;
+      setPendingSubmitLetters(null);
+      setAwaitingTurnSync(false);
       toast.error(errorMessage(error));
-      return;
     }
-    setAwaitingTurnSync(true);
   }
 
   function onKey(k: string): void {
-    if (!myTurn || busy || awaitingTurnSync || isFinished) return;
+    if (!canType) return;
     setTab("mine");
     if (k === "Enter") return void submit();
     if (k === "ArrowLeft") return update({ ...draft, sel: Math.max(0, draft.sel - 1) });
@@ -200,7 +204,15 @@ export function Battle({
 
   const idle = Math.floor((now - new Date(room.last_activity).getTime()) / 1000);
   const canClaim = !isFinished && !myTurn && idle >= TIMEOUT_S;
-  const showMyDraft = myTurn && !awaitingTurnSync && !isRevealingMine && !isFinished;
+  const canType = myTurn && !busy && !awaitingTurnSync && !isFinished;
+  const myVisibleDraft: Typing | null = pendingSubmitLetters
+    ? { letters: pendingSubmitLetters, sel: -1 }
+    : canType
+      ? draft
+      : null;
+  const oppHasTyped = Boolean(oppTyping?.letters.some(Boolean));
+  const oppVisibleDraft: Typing | null =
+    !isFinished && (!myTurn || oppHasTyped) ? (oppTyping ?? { letters: ["", "", "", "", ""], sel: -1 }) : null;
   const boardFitClass = size === 4 ? "board-fit-quarteto" : size === 2 ? "board-fit-dueto" : "board-fit-termo";
 
   async function claim() {
@@ -315,8 +327,8 @@ export function Battle({
                 index={i}
                 guesses={mine}
                 solvedWord={solvedMine.get(i)}
-                draft={showMyDraft ? draft : null}
-                onSelect={(s) => update({ ...draft, sel: s })}
+                draft={myVisibleDraft}
+                {...(canType ? { onSelect: (s: number) => update({ ...draft, sel: s }) } : {})}
                 tileSize="fluid"
                 compact
                 tone="mine"
@@ -341,7 +353,7 @@ export function Battle({
                 index={i}
                 guesses={theirs}
                 solvedWord={solvedTheirs.get(i)}
-                draft={!isFinished && !myTurn ? (oppTyping ?? { letters: ["", "", "", "", ""], sel: -1 }) : null}
+                draft={oppVisibleDraft}
                 tileSize="fluid"
                 compact
                 tone="opponent"
@@ -358,7 +370,7 @@ export function Battle({
             <Loader2 className="h-3.5 w-3.5 animate-spin" /> Enviando…
           </div>
         )}
-        <Keyboard marks={marks} onKey={onKey} disabled={!showMyDraft || busy} compact />
+        <Keyboard marks={marks} onKey={onKey} disabled={!canType} compact />
       </div>
     </div>
   );
