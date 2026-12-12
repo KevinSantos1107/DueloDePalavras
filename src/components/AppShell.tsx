@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { LogOut, Menu, Trophy, User } from "lucide-react";
+import { LogOut, Menu, Trophy, User, UserCog } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { AuthScreen } from "./AuthScreen";
 import { Logo } from "./Logo";
+import { ProfileDialog, getAvatarColorClass } from "./ProfileDialog";
 import { POST_AUTH_RETURN_KEY } from "@/lib/dailyChallenge";
 
 export function useProfile(id: string | undefined) {
@@ -55,7 +56,9 @@ export function SiteHeader() {
   const { session, loading } = useAuth();
   const userId = session?.user.id;
   const { data: profile } = useProfile(userId);
+  const [profileOpen, setProfileOpen] = useState(false);
   const initial = (profile?.nickname ?? "?").slice(0, 1).toUpperCase();
+  const avatarClass = getAvatarColorClass(session?.user.user_metadata?.["avatar_color"]);
 
   return (
     <header className="sticky top-0 z-40 border-b border-brand-deep bg-brand-dark/95 backdrop-blur">
@@ -92,34 +95,47 @@ export function SiteHeader() {
             </DropdownMenuContent>
           </DropdownMenu>
           {loading ? null : userId ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label="Menu do perfil"
-                className="flex items-center gap-2 rounded-full bg-brand-deep py-1 pl-1 pr-3 text-on-dark transition hover:brightness-110 active:scale-95"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-brand-dark">
-                  {initial}
-                </span>
-                <span className="hidden max-w-28 truncate text-sm font-semibold sm:inline">{profile?.nickname}</span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel>
-                  <p className="truncate">{profile?.nickname}</p>
-                  <p className="text-xs font-normal text-muted-foreground">
-                    {profile?.points ?? 0} pts · {profile?.wins ?? 0}V / {profile?.losses ?? 0}D
-                  </p>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link to="/ranking">
-                    <Trophy className="h-4 w-4" /> Ranking e histórico
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void supabase.auth.signOut()}>
-                  <LogOut className="h-4 w-4" /> Sair
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label="Menu do perfil"
+                  className="flex items-center gap-2 rounded-full bg-brand-deep py-1 pl-1 pr-3 text-on-dark transition hover:brightness-110 active:scale-95"
+                >
+                  <span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${avatarClass}`}>
+                    {initial}
+                  </span>
+                  <span className="hidden max-w-28 truncate text-sm font-semibold sm:inline">{profile?.nickname}</span>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel>
+                    <p className="truncate">{profile?.nickname}</p>
+                    <p className="text-xs font-normal text-muted-foreground">
+                      {profile?.points ?? 0} pts · {profile?.wins ?? 0}V / {profile?.losses ?? 0}D
+                    </p>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => setProfileOpen(true)}>
+                    <UserCog className="h-4 w-4" /> Editar perfil
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to="/ranking">
+                      <Trophy className="h-4 w-4" /> Ranking e histórico
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void supabase.auth.signOut()}>
+                    <LogOut className="h-4 w-4" /> Sair
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <ProfileDialog
+                open={profileOpen}
+                onOpenChange={setProfileOpen}
+                currentNickname={profile?.nickname ?? ""}
+                points={profile?.points ?? 0}
+                wins={profile?.wins ?? 0}
+                losses={profile?.losses ?? 0}
+              />
+            </>
           ) : (
             <>
               <span className="hidden items-center gap-1.5 text-sm text-brand-gray lg:flex">

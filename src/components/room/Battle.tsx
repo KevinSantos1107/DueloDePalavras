@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Flag, Loader2, Wifi, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,7 +21,7 @@ import { GridColumn } from "./GridColumn";
 import type { Guess, Room, Typing } from "./useRoom";
 
 const TIMEOUT_S = 90;
-const OPP_RESULT_DELAY_MS = 3200; // ~1.66s tile reveal + ~1.5s reading pause
+const OPP_RESULT_DELAY_MS = 2200; // ~1.66s tile reveal + ~0.5s reading pause
 const TURN_NOTICE_MS = 1400;
 const FLIP_HOLD_MS = 1800;
 
@@ -74,8 +74,8 @@ export function Battle({
     return () => clearInterval(t);
   }, []);
 
-  // Track newly added guesses to play the letter-by-letter square flip animation once.
-  useEffect(() => {
+  // Track newly added guesses before paint so final tile colors never flash before flipping.
+  useLayoutEffect(() => {
     if (!guessesLoaded) return;
     if (knownIdsRef.current === null) {
       knownIdsRef.current = new Set(guesses.map((g) => g.id));
@@ -245,9 +245,8 @@ export function Battle({
       )}
 
       <div
-        key={isFinished ? "done" : (room.current_turn ?? "x")}
         className={cn(
-          "flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-on-dark animate-in fade-in slide-in-from-top-2 duration-500 sm:px-4 sm:py-2.5",
+          "flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-on-dark transition-colors duration-200 sm:px-4 sm:py-2.5",
           isFinished ? "bg-brand-dark" : myTurn ? "bg-primary text-brand-dark" : "bg-brand-ink",
         )}
         role="status"
