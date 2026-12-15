@@ -10,6 +10,10 @@ import { errorMessage } from "@/lib/game";
 
 type View = "in" | "up" | "forgot";
 
+function cleanRedirectUrl(): string {
+  return `${window.location.origin}${window.location.pathname}${window.location.search}`;
+}
+
 /** Sign-in / sign-up / password-reset form, used on /entrar and inside the auth modal. */
 export function AuthForm({ initial = "in" }: { initial?: View }) {
   const [view, setView] = useState<View>(initial);
@@ -27,7 +31,7 @@ export function AuthForm({ initial = "in" }: { initial?: View }) {
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.href, data: { nickname: nickname.trim() } },
+          options: { emailRedirectTo: cleanRedirectUrl(), data: { nickname: nickname.trim() } },
         });
         if (error) throw error;
         if (!data.session) setSent("confirm");
@@ -51,7 +55,7 @@ export function AuthForm({ initial = "in" }: { initial?: View }) {
   async function google() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: window.location.href },
+      options: { redirectTo: cleanRedirectUrl() },
     });
     if (error) toast.error(errorMessage(error));
   }

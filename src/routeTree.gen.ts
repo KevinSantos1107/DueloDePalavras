@@ -11,10 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ComoJogarRouteImport } from './routes/como-jogar'
+import { Route as DesafioDiarioRouteImport } from './routes/desafio-diario'
 import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as RankingRouteImport } from './routes/ranking'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as SoloRouteImport } from './routes/solo'
 import { Route as ConviteCodeRouteImport } from './routes/convite.$code'
 import { Route as SalaRoomIdRouteImport } from './routes/sala.$roomId'
 
@@ -26,6 +28,11 @@ const IndexRoute = IndexRouteImport.update({
 const ComoJogarRoute = ComoJogarRouteImport.update({
   id: '/como-jogar',
   path: '/como-jogar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DesafioDiarioRoute = DesafioDiarioRouteImport.update({
+  id: '/desafio-diario',
+  path: '/desafio-diario',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EntrarRoute = EntrarRouteImport.update({
@@ -48,6 +55,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
   path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SoloRoute = SoloRouteImport.update({
+  id: '/solo',
+  path: '/solo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConviteCodeRoute = ConviteCodeRouteImport.update({
   id: '/convite/$code',
   path: '/convite/$code',
@@ -62,20 +74,24 @@ const SalaRoomIdRoute = SalaRoomIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/como-jogar': typeof ComoJogarRoute
+  '/desafio-diario': typeof DesafioDiarioRoute
   '/entrar': typeof EntrarRoute
   '/privacidade': typeof PrivacidadeRoute
   '/ranking': typeof RankingRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/solo': typeof SoloRoute
   '/convite/$code': typeof ConviteCodeRoute
   '/sala/$roomId': typeof SalaRoomIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/como-jogar': typeof ComoJogarRoute
+  '/desafio-diario': typeof DesafioDiarioRoute
   '/entrar': typeof EntrarRoute
   '/privacidade': typeof PrivacidadeRoute
   '/ranking': typeof RankingRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/solo': typeof SoloRoute
   '/convite/$code': typeof ConviteCodeRoute
   '/sala/$roomId': typeof SalaRoomIdRoute
 }
@@ -83,10 +99,12 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/como-jogar': typeof ComoJogarRoute
+  '/desafio-diario': typeof DesafioDiarioRoute
   '/entrar': typeof EntrarRoute
   '/privacidade': typeof PrivacidadeRoute
   '/ranking': typeof RankingRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/solo': typeof SoloRoute
   '/convite/$code': typeof ConviteCodeRoute
   '/sala/$roomId': typeof SalaRoomIdRoute
 }
@@ -95,30 +113,36 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/como-jogar'
+    | '/desafio-diario'
     | '/entrar'
     | '/privacidade'
     | '/ranking'
     | '/reset-password'
+    | '/solo'
     | '/convite/$code'
     | '/sala/$roomId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/como-jogar'
+    | '/desafio-diario'
     | '/entrar'
     | '/privacidade'
     | '/ranking'
     | '/reset-password'
+    | '/solo'
     | '/convite/$code'
     | '/sala/$roomId'
   id:
     | '__root__'
     | '/'
     | '/como-jogar'
+    | '/desafio-diario'
     | '/entrar'
     | '/privacidade'
     | '/ranking'
     | '/reset-password'
+    | '/solo'
     | '/convite/$code'
     | '/sala/$roomId'
   fileRoutesById: FileRoutesById
@@ -126,10 +150,12 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ComoJogarRoute: typeof ComoJogarRoute
+  DesafioDiarioRoute: typeof DesafioDiarioRoute
   EntrarRoute: typeof EntrarRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   RankingRoute: typeof RankingRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  SoloRoute: typeof SoloRoute
   ConviteCodeRoute: typeof ConviteCodeRoute
   SalaRoomIdRoute: typeof SalaRoomIdRoute
 }
@@ -148,6 +174,13 @@ declare module '@tanstack/react-router' {
       path: '/como-jogar'
       fullPath: '/como-jogar'
       preLoaderRoute: typeof ComoJogarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/desafio-diario': {
+      id: '/desafio-diario'
+      path: '/desafio-diario'
+      fullPath: '/desafio-diario'
+      preLoaderRoute: typeof DesafioDiarioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/entrar': {
@@ -178,6 +211,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/solo': {
+      id: '/solo'
+      path: '/solo'
+      fullPath: '/solo'
+      preLoaderRoute: typeof SoloRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/convite/$code': {
       id: '/convite/$code'
       path: '/convite/$code'
@@ -198,10 +238,12 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ComoJogarRoute: ComoJogarRoute,
+  DesafioDiarioRoute: DesafioDiarioRoute,
   EntrarRoute: EntrarRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   RankingRoute: RankingRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  SoloRoute: SoloRoute,
   ConviteCodeRoute: ConviteCodeRoute,
   SalaRoomIdRoute: SalaRoomIdRoute,
 }
