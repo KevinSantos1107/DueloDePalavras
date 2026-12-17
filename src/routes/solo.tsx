@@ -10,7 +10,7 @@ import { GridColumn } from "@/components/room/GridColumn";
 import { usePhysicalKeys } from "@/components/room/useKeys";
 import type { Guess, Typing } from "@/components/room/useRoom";
 import { Button } from "@/components/ui/button";
-import { evaluateGuess, pickAiGuess, pickAiSecrets, type AiDifficulty } from "@/lib/soloAi";
+import { evaluateGuess, pickAiGuess, pickAiSecrets } from "@/lib/soloAi";
 import {
   MODES,
   eraseLetter,
@@ -45,11 +45,6 @@ export const Route = createFileRoute("/solo")({
 });
 
 const SOLO_SCORE_KEY = "letra-duel-solo-score-v1";
-const DIFFICULTIES: { id: AiDifficulty; label: string }[] = [
-  { id: "easy", label: "Fácil" },
-  { id: "normal", label: "Normal" },
-  { id: "hard", label: "Difícil" },
-];
 
 type SoloScore = { player: number; ai: number };
 
@@ -160,7 +155,6 @@ function SoloMatch({
   dictSet: Set<string>;
 }) {
   const size = MODES[mode].size;
-  const [difficulty, setDifficulty] = useState<AiDifficulty>("normal");
   const [score, setScore] = useState<SoloScore>(() => loadSoloScore());
   const [phase, setPhase] = useState<"setup" | "playing" | "finished">("setup");
   const [setupWords, setSetupWords] = useState<string[][]>(() =>
@@ -380,7 +374,6 @@ function SoloMatch({
     mySecrets,
     myGuessesLen: myGuesses.length,
     size,
-    difficulty,
   });
   stateRef.current = {
     dict,
@@ -389,7 +382,6 @@ function SoloMatch({
     mySecrets,
     myGuessesLen: myGuesses.length,
     size,
-    difficulty,
   };
 
   // AI plays exactly ONE move per turn, then hands the turn back to the player
@@ -401,7 +393,7 @@ function SoloMatch({
 
     const thinkTimer = setTimeout(() => {
       const s = stateRef.current;
-      const g = pickAiGuess(s.dict, s.aiGuesses, s.size, s.difficulty);
+      const g = pickAiGuess(s.dict, s.aiGuesses, s.size);
       const nextSolved = new Set(s.aiSolved);
       const solvedNow: Record<string, string> = {};
       const fb = s.mySecrets.map((sec, idx) => {
@@ -494,24 +486,6 @@ function SoloMatch({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <span className="text-xs font-semibold text-muted-foreground">Dificuldade:</span>
-          {DIFFICULTIES.map((d) => (
-            <Button
-              key={d.id}
-              variant={difficulty === d.id ? "secondary" : "ghost"}
-              size="sm"
-              className={cn(
-                "h-8 px-3 text-xs",
-                difficulty === d.id && "border border-primary/40 font-bold text-foreground",
-              )}
-              onClick={() => setDifficulty(d.id)}
-            >
-              {d.label}
-            </Button>
-          ))}
-        </div>
-
         {(score.player > 0 || score.ai > 0) && (
           <div className="mx-auto flex w-fit items-center gap-3 rounded-full border bg-card px-4 py-1.5 text-xs font-semibold">
             <span>
@@ -591,9 +565,7 @@ function SoloMatch({
           <h1 className="mt-2 text-3xl font-extrabold">
             {won ? "Você venceu a IA!" : "A IA venceu!"}
           </h1>
-          <p className="mt-1 opacity-90">
-            Modo Solo · {MODES[mode].name} ({DIFFICULTIES.find((d) => d.id === difficulty)?.label})
-          </p>
+          <p className="mt-1 opacity-90">Modo Solo · {MODES[mode].name}</p>
           <p className="mt-2 text-sm font-semibold text-on-dark/90">
             Placar local: Você {score.player} × {score.ai} IA
           </p>

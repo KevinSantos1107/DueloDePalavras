@@ -67,8 +67,7 @@ const EXPERIENCES = [
     icon: Bot,
     title: "Treinar Solo (vs IA)",
     badge: "Sem ranking",
-    description:
-      "Pratique contra a Inteligência Artificial no nível Fácil, Normal ou Difícil sem arriscar sua pontuação.",
+    description: "Pratique contra a Inteligência Artificial sem arriscar sua pontuação.",
     to: "/solo" as const,
     cta: "Treinar agora",
   },
