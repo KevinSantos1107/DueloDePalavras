@@ -22,7 +22,11 @@ export function useProfile(id: string | undefined) {
     queryKey: ["profile", id],
     enabled: !!id,
     queryFn: async () => {
-      const { data, error } = await supabase.from("profiles").select("*").eq("id", id ?? "").maybeSingle();
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", id ?? "")
+        .maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -35,7 +39,9 @@ export function useOnlineCount(userId: string | undefined) {
   useEffect(() => {
     if (!userId) return;
     const ch = supabase.channel("lobby-presence", { config: { presence: { key: userId } } });
-    ch.on("presence", { event: "sync" }, () => setCount(Object.keys(ch.presenceState()).length)).subscribe((s) => {
+    ch.on("presence", { event: "sync" }, () =>
+      setCount(Object.keys(ch.presenceState()).length),
+    ).subscribe((s) => {
       if (s === "SUBSCRIBED") void ch.track({ at: Date.now() });
     });
     return () => {
@@ -48,6 +54,7 @@ export function useOnlineCount(userId: string | undefined) {
 const NAV = [
   { to: "/", label: "Início" },
   { to: "/desafio-diario", label: "Desafio diário" },
+  { to: "/solo", label: "Treinar Solo" },
   { to: "/ranking", label: "Ranking" },
   { to: "/como-jogar", label: "Como jogar" },
 ] as const;
@@ -86,12 +93,31 @@ export function SiteHeader() {
             >
               <Menu className="h-5 w-5" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuContent align="end" className="w-52">
               {NAV.map((n) => (
                 <DropdownMenuItem key={n.to} asChild>
-                  <Link to={n.to}>{n.label}</Link>
+                  <Link
+                    to={n.to}
+                    activeOptions={{ exact: true }}
+                    className="w-full cursor-pointer data-[status=active]:bg-primary/20 data-[status=active]:font-bold data-[status=active]:text-foreground"
+                  >
+                    {n.label}
+                  </Link>
                 </DropdownMenuItem>
               ))}
+              {!loading && !userId && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link
+                      to="/entrar"
+                      className="w-full cursor-pointer font-semibold text-primary-foreground"
+                    >
+                      <User className="h-4 w-4" /> Entrar / Criar conta
+                    </Link>
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           {loading ? null : userId ? (
@@ -101,10 +127,14 @@ export function SiteHeader() {
                   aria-label="Menu do perfil"
                   className="flex items-center gap-2 rounded-full bg-brand-deep py-1 pl-1 pr-3 text-on-dark transition hover:brightness-110 active:scale-95"
                 >
-                  <span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${avatarClass}`}>
+                  <span
+                    className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${avatarClass}`}
+                  >
                     {initial}
                   </span>
-                  <span className="hidden max-w-28 truncate text-sm font-semibold sm:inline">{profile?.nickname}</span>
+                  <span className="hidden max-w-28 truncate text-sm font-semibold sm:inline">
+                    {profile?.nickname}
+                  </span>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuLabel>
@@ -144,7 +174,10 @@ export function SiteHeader() {
               <Link
                 to="/entrar"
                 onClick={() => {
-                  if (typeof window !== "undefined" && window.location.pathname === "/desafio-diario") {
+                  if (
+                    typeof window !== "undefined" &&
+                    window.location.pathname === "/desafio-diario"
+                  ) {
                     window.sessionStorage.setItem(POST_AUTH_RETURN_KEY, "/desafio-diario");
                   }
                 }}
@@ -160,23 +193,72 @@ export function SiteHeader() {
   );
 }
 
-export function PublicShell({ children }: { children: ReactNode }) {
+function SiteFooter() {
   return (
-    <div className="min-h-screen">
+    <footer className="border-t border-border/80 bg-card/60">
+      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-6 text-sm text-muted-foreground sm:flex-row">
+        <div className="flex items-center gap-2 text-center sm:text-left">
+          <span className="font-bold tracking-tight text-foreground">LETRA DUEL</span>
+          <span>·</span>
+          <span>Duelo de palavras em português</span>
+        </div>
+        <nav
+          aria-label="Links do rodapé"
+          className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2"
+        >
+          <Link to="/desafio-diario" className="transition hover:text-foreground">
+            Desafio diário
+          </Link>
+          <Link to="/solo" className="transition hover:text-foreground">
+            Treinar Solo
+          </Link>
+          <Link to="/ranking" className="transition hover:text-foreground">
+            Ranking
+          </Link>
+          <Link to="/como-jogar" className="transition hover:text-foreground">
+            Como jogar
+          </Link>
+          <Link to="/privacidade" className="transition hover:text-foreground">
+            Privacidade
+          </Link>
+        </nav>
+      </div>
+    </footer>
+  );
+}
+
+export function PublicShell({
+  children,
+  hideFooter,
+}: {
+  children: ReactNode;
+  hideFooter?: boolean;
+}) {
+  return (
+    <div className="flex min-h-screen flex-col">
       <SiteHeader />
-      {children}
+      <div className="flex-1">{children}</div>
+      {!hideFooter && <SiteFooter />}
     </div>
   );
 }
 
 /** Pages that need a signed-in player. */
-export function AppShell({ children, fullHeight }: { children: (userId: string) => ReactNode; fullHeight?: boolean }) {
+export function AppShell({
+  children,
+  fullHeight,
+}: {
+  children: (userId: string) => ReactNode;
+  fullHeight?: boolean;
+}) {
   const { session, loading } = useAuth();
   const userId = session?.user.id;
   return (
-    <PublicShell>
+    <PublicShell hideFooter={!!fullHeight}>
       {loading ? (
-        <div className="flex min-h-[60vh] items-center justify-center text-muted-foreground">Carregando…</div>
+        <div className="flex min-h-[60vh] items-center justify-center text-muted-foreground">
+          Carregando…
+        </div>
       ) : !userId ? (
         <AuthScreen />
       ) : fullHeight ? (

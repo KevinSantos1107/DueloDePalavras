@@ -1,16 +1,34 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ArrowRight, Bot, CalendarDays, Sparkles, Swords, Trophy, Users } from "lucide-react";
+import {
+  ArrowRight,
+  Bot,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  Sparkles,
+  Swords,
+  Trophy,
+  Users,
+} from "lucide-react";
 import { AuthModal } from "@/components/AuthModal";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicShell, useOnlineCount } from "@/components/AppShell";
 import { MatchmakingModal } from "@/components/MatchmakingModal";
-import { OnlineModeModal } from "@/components/OnlineModeModal";
+import { OnlineModeModal, type OnlineEntryKind } from "@/components/OnlineModeModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
+import {
+  DAILY_MODE_ATTEMPTS,
+  formatCountdown,
+  getDailyDateKey,
+  getDailyModeProgress,
+  getMsUntilMidnight,
+  type DailyModeProgress,
+} from "@/lib/dailyChallenge";
 import { MODES, errorMessage, type Mode } from "@/lib/game";
 
 export const Route = createFileRoute("/")({
@@ -29,43 +47,104 @@ export const Route = createFileRoute("/")({
           "Desafie alguém em um duelo de palavras online: Termo, Dueto ou Quarteto, em tempo real.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:image", content: "/og-cover.jpg" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "/og-cover.jpg" },
     ],
   }),
   component: Index,
 });
 
 const PENDING_KEY = "letra-duel-pending-mode";
+const PENDING_KIND_KEY = "letra-duel-pending-kind";
 
 function Index() {
   const { session } = useAuth();
   const userId = session?.user.id;
+  const remoteDaily = session?.user.user_metadata?.["daily_challenge"];
   const online = useOnlineCount(userId);
   const [mode, setMode] = useState<Mode | null>(null);
   const [onlineModalOpen, setOnlineModalOpen] = useState(false);
+  const [creatingPrivate, setCreatingPrivate] = useState(false);
   const [code, setCode] = useState("");
   const navigate = useNavigate();
   const [selected, setSelected] = useState<Mode | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [countdown, setCountdown] = useState<string>("");
+  const [dailyProgress, setDailyProgress] = useState<Record<Mode, DailyModeProgress | null>>({
+    termo: null,
+    dueto: null,
+    quarteto: null,
+  });
   const close = useCallback(() => setMode(null), []);
 
-  // After signing in (modal or Google redirect), resume the mode the visitor picked.
+  const createPrivateRoom = useCallback(
+    async (m: Mode) => {
+      setCreatingPrivate(true);
+      try {
+        const { data: roomCode, error } = await supabase.rpc("create_private_room", { p_mode: m });
+        if (error || !roomCode) {
+          toast.error(errorMessage(error));
+          return;
+        }
+        const { data: room, error: roomErr } = await supabase
+          .from("rooms")
+          .select("id")
+          .eq("code", roomCode)
+          .maybeSingle();
+        if (roomErr || !room) {
+          toast.error("Não foi possível abrir a sala privada.");
+          return;
+        }
+        void navigate({ to: "/sala/$roomId", params: { roomId: room.id } });
+      } finally {
+        setCreatingPrivate(false);
+      }
+    },
+    [navigate],
+  );
+
+  // Live countdown to midnight & today's daily challenge progress per mode.
+  useEffect(() => {
+    function syncDailyUi() {
+      const todayKey = getDailyDateKey();
+      setCountdown(formatCountdown(getMsUntilMidnight()));
+      setDailyProgress(getDailyModeProgress(todayKey, userId, remoteDaily));
+    }
+    syncDailyUi();
+    const timer = setInterval(syncDailyUi, 1000);
+    return () => clearInterval(timer);
+  }, [userId, remoteDaily]);
+
+  // After signing in (modal or Google redirect), resume the mode and entry kind the visitor picked.
   useEffect(() => {
     if (!userId) return;
     const pending = sessionStorage.getItem(PENDING_KEY);
+    const pendingKind = sessionStorage.getItem(PENDING_KIND_KEY);
     if (pending === "termo" || pending === "dueto" || pending === "quarteto") {
       sessionStorage.removeItem(PENDING_KEY);
+      sessionStorage.removeItem(PENDING_KIND_KEY);
       setAuthOpen(false);
       setSelected(pending);
-      setMode(pending);
+      if (pendingKind === "private") {
+        void createPrivateRoom(pending);
+      } else {
+        setMode(pending);
+      }
     }
-  }, [userId]);
+  }, [userId, createPrivateRoom]);
 
-  function pick(m: Mode) {
+  function pick(m: Mode, kind: OnlineEntryKind = "queue") {
+    if (creatingPrivate) return;
     setSelected(m);
     if (!userId) {
       sessionStorage.setItem(PENDING_KEY, m);
+      sessionStorage.setItem(PENDING_KIND_KEY, kind);
       setAuthOpen(true);
+      return;
+    }
+    if (kind === "private") {
+      void createPrivateRoom(m);
       return;
     }
     setMode(m);
@@ -108,10 +187,11 @@ function Index() {
               <Button
                 size="lg"
                 className="min-h-11 w-full sm:w-auto"
+                disabled={creatingPrivate}
                 onClick={() => setOnlineModalOpen(true)}
               >
                 <Swords className="h-4 w-4" aria-hidden="true" />
-                Duelo Online
+                {creatingPrivate ? "Criando sala…" : "Duelo Online"}
               </Button>
               <Button
                 size="lg"
@@ -133,18 +213,27 @@ function Index() {
               aria-hidden="true"
               className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-brand-vivid/15 blur-2xl"
             />
-            <div className="relative flex items-start gap-3.5 sm:items-center">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-brand-dark sm:h-12 sm:w-12">
-                <CalendarDays className="h-6 w-6" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <span className="inline-flex items-center gap-1 rounded-full bg-brand-dark/70 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-brand-vivid">
-                  <Sparkles className="h-3 w-3" aria-hidden="true" /> Destaque do dia · 00h
+            <div className="relative flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3.5 sm:items-center">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-brand-dark sm:h-12 sm:w-12">
+                  <CalendarDays className="h-6 w-6" aria-hidden="true" />
                 </span>
-                <h2 className="mt-1 text-balance text-xl font-bold tracking-tight sm:text-2xl">
-                  Desafio Diário
-                </h2>
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-brand-dark/70 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-brand-vivid">
+                    <Sparkles className="h-3 w-3" aria-hidden="true" /> Destaque do dia · 00h
+                  </span>
+                  <h2 className="mt-1 text-balance text-xl font-bold tracking-tight sm:text-2xl">
+                    Desafio Diário
+                  </h2>
+                </div>
               </div>
+
+              {countdown && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-dark/75 px-2.5 py-1 text-xs font-semibold tabular-nums text-brand-gray">
+                  <Clock className="h-3.5 w-3.5 text-brand-vivid" aria-hidden="true" />
+                  {countdown}
+                </span>
+              )}
             </div>
 
             <p className="relative mt-3 text-pretty text-sm text-brand-gray">
@@ -155,7 +244,18 @@ function Index() {
             <div className="relative mt-5 grid grid-cols-3 gap-2 sm:gap-3">
               {(Object.keys(MODES) as Mode[]).map((m) => {
                 const info = MODES[m];
-                const isPrimary = m === "termo";
+                const prog = dailyProgress[m];
+                const maxAtt = DAILY_MODE_ATTEMPTS[m];
+                const isPrimary = m === "termo" && !prog;
+                const won = prog?.status === "won";
+                const lost = prog?.status === "lost";
+                const inProgress = prog?.status === "playing" && prog.attempts > 0;
+
+                let statusLabel = `${info.size} ${info.size === 1 ? "palavra" : "palavras"}`;
+                if (won) statusLabel = `✓ ${prog.attempts}/${maxAtt}`;
+                else if (lost) statusLabel = "Concluído";
+                else if (inProgress) statusLabel = `${prog.attempts}/${maxAtt} tent.`;
+
                 return (
                   <Link
                     key={m}
@@ -165,17 +265,30 @@ function Index() {
                       "flex min-h-14 flex-col items-center justify-center rounded-xl px-2 py-2.5 text-center transition active:scale-[0.98]",
                       isPrimary
                         ? "bg-primary font-semibold text-brand-dark hover:bg-brand-vivid"
-                        : "border border-brand-soft/25 bg-brand-dark/70 text-on-dark hover:border-brand-vivid hover:bg-brand-dark",
+                        : won
+                          ? "border border-brand-vivid/50 bg-brand-vivid/15 text-on-dark hover:bg-brand-vivid/25"
+                          : "border border-brand-soft/25 bg-brand-dark/70 text-on-dark hover:border-brand-vivid hover:bg-brand-dark",
                     )}
                   >
-                    <span className="text-sm font-bold sm:text-[15px]">{info.name}</span>
+                    <span className="flex items-center gap-1 text-sm font-bold sm:text-[15px]">
+                      {won && (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-brand-vivid" aria-hidden="true" />
+                      )}
+                      {info.name}
+                    </span>
                     <span
                       className={cn(
-                        "text-[11px]",
-                        isPrimary ? "text-brand-dark/80" : "text-brand-gray",
+                        "text-[11px] font-medium",
+                        isPrimary
+                          ? "text-brand-dark/80"
+                          : won
+                            ? "text-brand-vivid"
+                            : inProgress
+                              ? "text-tile-present"
+                              : "text-brand-gray",
                       )}
                     >
-                      {info.size} {info.size === 1 ? "palavra" : "palavras"}
+                      {statusLabel}
                     </span>
                   </Link>
                 );
@@ -213,17 +326,19 @@ function Index() {
                 </div>
               </div>
               <p className="mt-3 text-pretty text-sm text-muted-foreground">
-                Enfrente outro jogador ao vivo e dispute pontos no ranking. Escolha entre Termo,
-                Dueto ou Quarteto.
+                Enfrente outro jogador ao vivo na fila automática ou crie uma sala privada com
+                código para convidar um amigo.
               </p>
             </div>
             <div className="mt-5">
               <Button
                 size="lg"
                 className="min-h-11 w-full sm:w-auto"
+                disabled={creatingPrivate}
                 onClick={() => setOnlineModalOpen(true)}
               >
-                Escolher modo online <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                {creatingPrivate ? "Criando sala…" : "Escolher modo online"}{" "}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
           </div>
@@ -313,6 +428,7 @@ function Index() {
         onClose={() => {
           setAuthOpen(false);
           sessionStorage.removeItem(PENDING_KEY);
+          sessionStorage.removeItem(PENDING_KIND_KEY);
         }}
         {...(selected
           ? { reason: `Entre ou crie sua conta gratuitamente para jogar ${MODES[selected].name}.` }

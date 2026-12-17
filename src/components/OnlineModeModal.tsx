@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Swords, Trophy, Users } from "lucide-react";
+import { ArrowRight, Link2, Swords, Trophy, Users } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -17,6 +17,8 @@ const MODE_LETTERS: Record<Mode, string[]> = {
   dueto: ["D", "U"],
   quarteto: ["Q", "U", "A", "R"],
 };
+
+export type OnlineEntryKind = "queue" | "private";
 
 function ModeIcon({ mode, compact }: { mode: Mode; compact?: boolean }) {
   const letters = MODE_LETTERS[mode];
@@ -90,10 +92,11 @@ function QueueBadge({ count, loading }: { count: number | null; loading: boolean
 interface OnlineModeModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSelectMode: (mode: Mode) => void;
+  onSelectMode: (mode: Mode, kind: OnlineEntryKind) => void;
 }
 
 export function OnlineModeModal({ open, onOpenChange, onSelectMode }: OnlineModeModalProps) {
+  const [kind, setKind] = useState<OnlineEntryKind>("queue");
   const [counts, setCounts] = useState<Record<Mode, number | null>>({
     termo: null,
     dueto: null,
@@ -145,10 +148,47 @@ export function OnlineModeModal({ open, onOpenChange, onSelectMode }: OnlineMode
             Escolha o modo do Duelo Online
           </DialogTitle>
           <DialogDescription className="text-pretty">
-            Partida 1 vs 1 em tempo real. Veja quantos jogadores estão na fila de cada modo ou crie
-            uma sala privada para convidar um amigo.
+            Escolha se quer entrar na fila automática ou criar uma sala privada para chamar um
+            amigo.
           </DialogDescription>
         </DialogHeader>
+
+        <div
+          className="grid grid-cols-2 gap-1.5 rounded-xl bg-secondary p-1"
+          role="tablist"
+          aria-label="Tipo de partida online"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={kind === "queue"}
+            onClick={() => setKind("queue")}
+            className={cn(
+              "flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition sm:text-sm",
+              kind === "queue"
+                ? "bg-primary text-brand-dark shadow-xs"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Swords className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            Fila aleatória
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={kind === "private"}
+            onClick={() => setKind("private")}
+            className={cn(
+              "flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition sm:text-sm",
+              kind === "private"
+                ? "bg-primary text-brand-dark shadow-xs"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            Criar sala privada
+          </button>
+        </div>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
           {MODE_KEYS.map((m) => {
@@ -160,7 +200,7 @@ export function OnlineModeModal({ open, onOpenChange, onSelectMode }: OnlineMode
                 type="button"
                 onClick={() => {
                   onOpenChange(false);
-                  onSelectMode(m);
+                  onSelectMode(m, kind);
                 }}
                 className={cn(
                   "group flex min-h-16 items-center gap-3.5 rounded-2xl border border-brand-soft/25 bg-brand-deep p-3.5 text-left text-on-dark transition duration-200 hover:border-brand-vivid hover:shadow-glow focus-visible:outline-2 focus-visible:outline-brand-vivid active:scale-[0.98]",
@@ -189,7 +229,14 @@ export function OnlineModeModal({ open, onOpenChange, onSelectMode }: OnlineMode
                       : `${info.size} palavras simultâneas`}
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:mt-2.5 sm:flex-col sm:gap-2">
-                    <QueueBadge count={count} loading={loading} />
+                    {kind === "queue" ? (
+                      <QueueBadge count={count} loading={loading} />
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-dark/70 px-2.5 py-0.5 text-[11px] font-medium text-brand-vivid">
+                        <Link2 className="h-3 w-3" aria-hidden="true" />
+                        Código e link direto
+                      </span>
+                    )}
                     <span className="hidden items-center gap-1 text-xs font-semibold text-tile-present sm:inline-flex">
                       <Trophy className="h-3.5 w-3.5" aria-hidden="true" /> +{info.points} pts por
                       vitória
@@ -198,7 +245,9 @@ export function OnlineModeModal({ open, onOpenChange, onSelectMode }: OnlineMode
                 </div>
 
                 <span className="flex shrink-0 items-center justify-center rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-brand-dark transition group-hover:bg-brand-vivid sm:mt-4 sm:w-full sm:gap-1.5 sm:py-2.5 sm:text-sm">
-                  <span className="hidden sm:inline">Jogar</span>
+                  <span className="hidden sm:inline">
+                    {kind === "queue" ? "Jogar" : "Criar sala"}
+                  </span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </span>
               </button>

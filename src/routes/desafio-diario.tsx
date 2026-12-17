@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { BarChart3, CheckCircle2, Copy, Flame, Loader2, Lock, Target, Trophy, XCircle } from "lucide-react";
+import {
+  BarChart3,
+  CheckCircle2,
+  Copy,
+  Flame,
+  Loader2,
+  Lock,
+  Target,
+  Trophy,
+  XCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 import { PublicShell } from "@/components/AppShell";
 import { AuthModal } from "@/components/AuthModal";
@@ -36,18 +46,36 @@ import {
   type DailyStatus,
   type DailyStore,
 } from "@/lib/dailyChallenge";
-import { MODES, eraseLetter, isMode, keyMarks, normalizeWord, typeLetter, type Mode } from "@/lib/game";
+import {
+  MODES,
+  eraseLetter,
+  isMode,
+  keyMarks,
+  normalizeWord,
+  typeLetter,
+  type Mode,
+} from "@/lib/game";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/desafio-diario")({
   head: () => ({
     meta: [
       { title: "Desafio Diário — LETRA DUEL" },
-      { name: "description", content: "Desafios diários de Termo, Dueto e Quarteto iguais para todos. Novas palavras toda meia-noite." },
+      {
+        name: "description",
+        content:
+          "Desafios diários de Termo, Dueto e Quarteto iguais para todos. Novas palavras toda meia-noite.",
+      },
       { property: "og:title", content: "Desafio Diário — LETRA DUEL" },
-      { property: "og:description", content: "Desafios diários de Termo, Dueto e Quarteto iguais para todos. Novas palavras toda meia-noite." },
+      {
+        property: "og:description",
+        content:
+          "Desafios diários de Termo, Dueto e Quarteto iguais para todos. Novas palavras toda meia-noite.",
+      },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
+      { property: "og:image", content: "/og-cover.jpg" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "/og-cover.jpg" },
     ],
   }),
   component: DailyChallengePage,
@@ -90,7 +118,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
 
 function DailyChallengePage() {
   return (
-    <PublicShell>
+    <PublicShell hideFooter>
       <main className="mx-auto w-full max-w-6xl">
         <DailyGameLoader />
       </main>
@@ -180,7 +208,9 @@ function DailyBoard({
     quarteto: loadAnonDailyRecord(dateKey, "quarteto", wordsByMode.quarteto),
   }));
 
-  const [draft, setDraft] = useState<{ letters: string[]; sel: number }>(() => initialDraftFor(dateKey, mode));
+  const [draft, setDraft] = useState<{ letters: string[]; sel: number }>(() =>
+    initialDraftFor(dateKey, mode),
+  );
   const [animatingRow, setAnimatingRow] = useState<number | null>(null);
   const [isRevealingEnd, setIsRevealingEnd] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -257,7 +287,10 @@ function DailyBoard({
       const records: Record<string, DailyRecord> = {};
       for (const [k, rec] of Object.entries(store.records)) {
         const expected = wordsByMode[rec.mode];
-        if (rec.date === dateKey && (rec.words.length !== expected.length || rec.words.some((w, i) => w !== expected[i]))) {
+        if (
+          rec.date === dateKey &&
+          (rec.words.length !== expected.length || rec.words.some((w, i) => w !== expected[i]))
+        ) {
           continue;
         }
         records[k] = rec;
@@ -283,7 +316,8 @@ function DailyBoard({
           memRec.words.every((w, i) => w === expectedWords[i])
             ? memRec
             : null;
-        const pending = loadPendingDailyRecord(dateKey, m, expectedWords, userId) ?? inMemoryPending;
+        const pending =
+          loadPendingDailyRecord(dateKey, m, expectedWords, userId) ?? inMemoryPending;
         const result = mergePendingDailyIntoStore(merged, pending);
         if (result.promoted) {
           merged = result.store;
@@ -308,7 +342,11 @@ function DailyBoard({
     const words = wordsByMode[m];
     if (!userId) return anonByMode[m];
     const saved = userStore.records[dailyRecordKey(dateKey, m)];
-    if (saved && saved.words.length === words.length && saved.words.every((w, i) => w === words[i])) {
+    if (
+      saved &&
+      saved.words.length === words.length &&
+      saved.words.every((w, i) => w === words[i])
+    ) {
       return saved;
     }
     return { date: dateKey, mode: m, words, guesses: [], status: "playing" };
@@ -434,7 +472,11 @@ function DailyBoard({
       setDraft({ ...draft, sel: Math.min(4, draft.sel + 1) });
       return;
     }
-    updateDraft(k === "Backspace" ? eraseLetter(draft.letters, draft.sel) : typeLetter(draft.letters, draft.sel, k));
+    updateDraft(
+      k === "Backspace"
+        ? eraseLetter(draft.letters, draft.sel)
+        : typeLetter(draft.letters, draft.sel, k),
+    );
   }
 
   usePhysicalKeys(onKey, canType);
@@ -445,7 +487,11 @@ function DailyBoard({
     const gridText = rows
       .map((rowGrids) =>
         rowGrids
-          .map((marks) => (marks ? marks.map((m) => (m === "c" ? "🟩" : m === "p" ? "🟨" : "⬛")).join("") : "⬜⬜⬜⬜⬜"))
+          .map((marks) =>
+            marks
+              ? marks.map((m) => (m === "c" ? "🟩" : m === "p" ? "🟨" : "⬛")).join("")
+              : "⬜⬜⬜⬜⬜",
+          )
           .join("  "),
       )
       .join("\n");
@@ -506,11 +552,17 @@ function DailyBoard({
                 onClick={() => onChangeMode(m)}
                 className={cn(
                   "flex items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-xs font-semibold transition active:scale-95 sm:gap-1.5 sm:px-2 sm:py-1.5 sm:text-sm",
-                  active ? "bg-primary text-brand-dark shadow-xs" : "text-muted-foreground hover:text-foreground",
+                  active
+                    ? "bg-primary text-brand-dark shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <span>{MODES[m].name}</span>
-                {rec.status === "won" && <CheckCircle2 className={cn("h-3.5 w-3.5", active ? "text-brand-dark" : "text-tile-correct")} />}
+                {rec.status === "won" && (
+                  <CheckCircle2
+                    className={cn("h-3.5 w-3.5", active ? "text-brand-dark" : "text-tile-correct")}
+                  />
+                )}
                 {rec.status === "lost" && <XCircle className="h-3.5 w-3.5 text-destructive" />}
               </button>
             );
@@ -619,7 +671,9 @@ function DailyBoard({
                 key={gIdx}
                 className={cn(
                   "flex flex-col items-center justify-center rounded-xl",
-                  size === 4 ? "gap-[2px] p-[3px] sm:gap-1 sm:p-1.5" : "gap-[2px] p-1 sm:gap-1 sm:p-2",
+                  size === 4
+                    ? "gap-[2px] p-[3px] sm:gap-1 sm:p-1.5"
+                    : "gap-[2px] p-1 sm:gap-1 sm:p-2",
                   size > 1 && "w-fit border bg-mine-soft/60",
                   size > 1 && gridSolved && "border-tile-correct bg-tile-correct/10",
                 )}
@@ -632,7 +686,13 @@ function DailyBoard({
                   if (guessWord && rowMarks) {
                     const shouldAnimate = animatingRow === rowIndex;
                     return (
-                      <div key={rowIndex} className={cn("flex", size === 4 ? "gap-[2px] sm:gap-1" : "gap-[3px] sm:gap-1")}>
+                      <div
+                        key={rowIndex}
+                        className={cn(
+                          "flex",
+                          size === 4 ? "gap-[2px] sm:gap-1" : "gap-[3px] sm:gap-1",
+                        )}
+                      >
                         {Array.from(guessWord).map((l, i) => (
                           <Tile
                             key={i}
@@ -646,10 +706,20 @@ function DailyBoard({
                     );
                   }
 
-                  const isActiveDraft = !gridSolved && rowIndex === guesses.length && status === "playing" && !isRevealingEnd;
+                  const isActiveDraft =
+                    !gridSolved &&
+                    rowIndex === guesses.length &&
+                    status === "playing" &&
+                    !isRevealingEnd;
                   if (isActiveDraft) {
                     return (
-                      <div key={rowIndex} className={cn("flex", size === 4 ? "gap-[2px] sm:gap-1" : "gap-[3px] sm:gap-1")}>
+                      <div
+                        key={rowIndex}
+                        className={cn(
+                          "flex",
+                          size === 4 ? "gap-[2px] sm:gap-1" : "gap-[3px] sm:gap-1",
+                        )}
+                      >
                         {draft.letters.map((l, i) => (
                           <Tile
                             key={i}
@@ -666,7 +736,13 @@ function DailyBoard({
                   if (gridSolved) return null;
 
                   return (
-                    <div key={rowIndex} className={cn("flex", size === 4 ? "gap-[2px] sm:gap-1" : "gap-[3px] sm:gap-1")}>
+                    <div
+                      key={rowIndex}
+                      className={cn(
+                        "flex",
+                        size === 4 ? "gap-[2px] sm:gap-1" : "gap-[3px] sm:gap-1",
+                      )}
+                    >
                       {Array.from({ length: 5 }).map((___, i) => (
                         <Tile key={i} letter="" size={tileSize} />
                       ))}
@@ -691,7 +767,8 @@ function DailyBoard({
               <span className="truncate">Suas estatísticas · Desafio Diário</span>
             </DialogTitle>
             <DialogDescription className="text-xs sm:text-sm">
-              Visível apenas para você. Cada modo possui sequência, assertividade e histórico próprios.
+              Visível apenas para você. Cada modo possui sequência, assertividade e histórico
+              próprios.
             </DialogDescription>
 
             <div className="grid grid-cols-3 gap-1 rounded-xl bg-secondary p-1" role="tablist">
@@ -704,7 +781,9 @@ function DailyBoard({
                   onClick={() => setStatsMode(m)}
                   className={cn(
                     "truncate rounded-lg px-1 py-1.5 text-[11px] font-semibold transition sm:px-2 sm:text-xs",
-                    statsMode === m ? "bg-primary text-brand-dark shadow-xs" : "text-muted-foreground hover:text-foreground",
+                    statsMode === m
+                      ? "bg-primary text-brand-dark shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {MODES[m].name}
@@ -714,7 +793,11 @@ function DailyBoard({
 
             <PersonalStatsPanel
               stats={statsByMode[statsMode]}
-              onCopyResult={getRecordFor(statsMode).status !== "playing" ? () => void copyResult(statsMode) : undefined}
+              onCopyResult={
+                getRecordFor(statsMode).status !== "playing"
+                  ? () => void copyResult(statsMode)
+                  : undefined
+              }
             />
           </DialogContent>
         </Dialog>
@@ -729,27 +812,51 @@ function DailyBoard({
   );
 }
 
-function PersonalStatsPanel({ stats, onCopyResult }: { stats: DailyStats; onCopyResult?: (() => void) | undefined }) {
+function PersonalStatsPanel({
+  stats,
+  onCopyResult,
+}: {
+  stats: DailyStats;
+  onCopyResult?: (() => void) | undefined;
+}) {
   const maxDist = Math.max(1, ...stats.distribution);
 
   return (
     <div className="min-w-0 space-y-4 pt-1 sm:space-y-5 sm:pt-2">
       {onCopyResult && (
-        <Button className="h-auto min-h-9 w-full whitespace-normal py-2 text-xs sm:text-sm" onClick={onCopyResult}>
+        <Button
+          className="h-auto min-h-9 w-full whitespace-normal py-2 text-xs sm:text-sm"
+          onClick={onCopyResult}
+        >
           <Copy className="h-4 w-4 shrink-0" /> Copiar resultado ({MODES[stats.mode].name})
         </Button>
       )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
         <StatTile label="Jogos" value={String(stats.totalGames)} />
-        <StatTile label="Assertividade" value={`${stats.winRate}%`} icon={<Target className="h-3.5 w-3.5 shrink-0 text-brand-deep" />} />
-        <StatTile label="Sequência" value={String(stats.currentStreak)} icon={<Flame className="h-3.5 w-3.5 shrink-0 text-tile-present" />} />
-        <StatTile label="Melhor seq." value={String(stats.maxStreak)} icon={<Trophy className="h-3.5 w-3.5 shrink-0 text-tile-correct" />} />
+        <StatTile
+          label="Assertividade"
+          value={`${stats.winRate}%`}
+          icon={<Target className="h-3.5 w-3.5 shrink-0 text-brand-deep" />}
+        />
+        <StatTile
+          label="Sequência"
+          value={String(stats.currentStreak)}
+          icon={<Flame className="h-3.5 w-3.5 shrink-0 text-tile-present" />}
+        />
+        <StatTile
+          label="Melhor seq."
+          value={String(stats.maxStreak)}
+          icon={<Trophy className="h-3.5 w-3.5 shrink-0 text-tile-correct" />}
+        />
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
         <StatTile label="Vitórias" value={String(stats.wins)} />
         <StatTile label="Derrotas" value={String(stats.losses)} />
-        <StatTile label="Média tent." value={stats.avgAttempts !== null ? String(stats.avgAttempts) : "—"} />
+        <StatTile
+          label="Média tent."
+          value={stats.avgAttempts !== null ? String(stats.avgAttempts) : "—"}
+        />
         <StatTile
           label="Melhor marca"
           value={stats.bestAttempts !== null ? `${stats.bestAttempts}/${stats.maxAttempts}` : "—"}
@@ -795,10 +902,22 @@ function PersonalStatsPanel({ stats, onCopyResult }: { stats: DailyStats; onCopy
         ) : (
           <ol className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
             {stats.recentHistory.map((h) => (
-              <li key={h.date} className="flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-xs">
-                <span className="shrink-0 font-medium text-muted-foreground">{formatDateBR(h.date)}</span>
-                <span className="truncate font-extrabold tracking-widest">{h.words.join(" · ")}</span>
-                <span className={cn("shrink-0 font-semibold", h.won ? "text-tile-correct" : "text-destructive")}>
+              <li
+                key={h.date}
+                className="flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-xs"
+              >
+                <span className="shrink-0 font-medium text-muted-foreground">
+                  {formatDateBR(h.date)}
+                </span>
+                <span className="truncate font-extrabold tracking-widest">
+                  {h.words.join(" · ")}
+                </span>
+                <span
+                  className={cn(
+                    "shrink-0 font-semibold",
+                    h.won ? "text-tile-correct" : "text-destructive",
+                  )}
+                >
                   {h.won ? `${h.attempts}/${stats.maxAttempts}` : `X/${stats.maxAttempts}`}
                 </span>
               </li>
@@ -810,14 +929,24 @@ function PersonalStatsPanel({ stats, onCopyResult }: { stats: DailyStats; onCopy
   );
 }
 
-function StatTile({ label, value, icon }: { label: string; value: string; icon?: React.ReactNode }) {
+function StatTile({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: string;
+  icon?: React.ReactNode;
+}) {
   return (
     <div className="min-w-0 rounded-xl border bg-secondary/40 p-2 text-center sm:p-3">
       <div className="flex items-center justify-center gap-1 text-base font-extrabold sm:text-xl">
         {icon}
         <span className="truncate">{value}</span>
       </div>
-      <p className="mt-0.5 truncate text-[10px] font-medium text-muted-foreground sm:text-[11px]">{label}</p>
+      <p className="mt-0.5 truncate text-[10px] font-medium text-muted-foreground sm:text-[11px]">
+        {label}
+      </p>
     </div>
   );
 }

@@ -129,7 +129,11 @@ function mulberry32(seed: number): () => number {
  * from the curated everyday Portuguese pool. All 7 words of the day are distinct,
  * identical for every user, and reset to new random-seeded words every midnight.
  */
-export function pickDailyWords(dateKey: string, mode: Mode, dictSet: ReadonlySet<string>): string[] {
+export function pickDailyWords(
+  dateKey: string,
+  mode: Mode,
+  dictSet: ReadonlySet<string>,
+): string[] {
   const pool = Array.from(new Set(COMMON_PORTUGUESE_WORDS.filter((w) => dictSet.has(w)))).sort();
   const count = mode === "termo" ? 1 : mode === "dueto" ? 2 : 4;
   if (pool.length === 0) return Array.from({ length: count }, () => "TERMO");
@@ -179,7 +183,10 @@ function statusRank(status: DailyStatus): number {
   return status === "playing" ? 1 : 2;
 }
 
-function pickBetterRecord(a: DailyRecord | undefined, b: DailyRecord | undefined): DailyRecord | undefined {
+function pickBetterRecord(
+  a: DailyRecord | undefined,
+  b: DailyRecord | undefined,
+): DailyRecord | undefined {
   if (!a) return b;
   if (!b) return a;
   if (statusRank(b.status) > statusRank(a.status)) return b;
@@ -192,10 +199,15 @@ function parseRawRecord(key: string, val: unknown): DailyRecord | null {
   const rec = val as Partial<DailyRecord> & { word?: unknown };
   const datePart = key.split(":")[0] ?? "";
   const keyModePart = key.split(":")[1];
-  const date = typeof rec.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rec.date) ? rec.date : datePart;
+  const date =
+    typeof rec.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rec.date) ? rec.date : datePart;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
 
-  const mode: Mode = isMode(String(rec.mode)) ? (rec.mode as Mode) : isMode(String(keyModePart)) ? (keyModePart as Mode) : "termo";
+  const mode: Mode = isMode(String(rec.mode))
+    ? (rec.mode as Mode)
+    : isMode(String(keyModePart))
+      ? (keyModePart as Mode)
+      : "termo";
   const words = Array.isArray(rec.words)
     ? rec.words.filter((w): w is string => typeof w === "string" && w.length === 5)
     : typeof rec.word === "string" && rec.word.length === 5
@@ -205,8 +217,11 @@ function parseRawRecord(key: string, val: unknown): DailyRecord | null {
   if (words.length !== expectedLen || !Array.isArray(rec.guesses)) return null;
 
   const maxAtt = DAILY_MODE_ATTEMPTS[mode];
-  const guesses = rec.guesses.filter((g): g is string => typeof g === "string" && g.length === 5).slice(0, maxAtt);
-  const status: DailyStatus = rec.status === "won" || rec.status === "lost" ? rec.status : "playing";
+  const guesses = rec.guesses
+    .filter((g): g is string => typeof g === "string" && g.length === 5)
+    .slice(0, maxAtt);
+  const status: DailyStatus =
+    rec.status === "won" || rec.status === "lost" ? rec.status : "playing";
   const ownerId = typeof rec.ownerId === "string" ? rec.ownerId : undefined;
   return { date, mode, words, guesses, status, ...(ownerId ? { ownerId } : {}) };
 }
@@ -294,7 +309,12 @@ export function loadAnonDailyRecord(dateKey: string, mode: Mode, words: string[]
     }
     if (!raw) return empty;
     const parsed = parseRawRecord(dailyRecordKey(dateKey, mode), JSON.parse(raw));
-    if (!parsed || parsed.date !== dateKey || parsed.mode !== mode || !sameWords(parsed.words, words)) {
+    if (
+      !parsed ||
+      parsed.date !== dateKey ||
+      parsed.mode !== mode ||
+      !sameWords(parsed.words, words)
+    ) {
       window.localStorage.removeItem(key);
       if (mode === "termo") window.localStorage.removeItem(LEGACY_ANON_DAILY_KEY);
       return empty;
@@ -305,7 +325,12 @@ export function loadAnonDailyRecord(dateKey: string, mode: Mode, words: string[]
   }
 }
 
-export function loadPendingDailyRecord(dateKey: string, mode: Mode, words: string[], userId?: string): DailyRecord | null {
+export function loadPendingDailyRecord(
+  dateKey: string,
+  mode: Mode,
+  words: string[],
+  userId?: string,
+): DailyRecord | null {
   const rec = loadAnonDailyRecord(dateKey, mode, words);
   if (rec.guesses.length === 0) return null;
   if (rec.ownerId && userId && rec.ownerId !== userId) return null;
@@ -335,7 +360,10 @@ export function saveDailyDraftLetters(dateKey: string, mode: Mode, letters: stri
       window.localStorage.removeItem(key);
       return;
     }
-    window.localStorage.setItem(key, JSON.stringify({ date: dateKey, letters: letters.slice(0, 5) }));
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({ date: dateKey, letters: letters.slice(0, 5) }),
+    );
   } catch {
     // Ignore storage errors
   }
@@ -400,14 +428,21 @@ export function mergePendingDailyIntoStore(
   if (!sameWords(existing.words, cleanPending.words)) {
     return { store, promoted: false };
   }
-  if (existing.status === "playing" && (cleanPending.status !== "playing" || cleanPending.guesses.length > existing.guesses.length)) {
+  if (
+    existing.status === "playing" &&
+    (cleanPending.status !== "playing" || cleanPending.guesses.length > existing.guesses.length)
+  ) {
     return { store: mergeDailyStores(store, { records: { [key]: cleanPending } }), promoted: true };
   }
   return { store, promoted: false };
 }
 
 /** Computes complete personal Daily Challenge statistics for one mode (`termo`, `dueto`, or `quarteto`). */
-export function computeDailyStats(records: Record<string, DailyRecord>, todayKey: string, mode: Mode = "termo"): DailyStats {
+export function computeDailyStats(
+  records: Record<string, DailyRecord>,
+  todayKey: string,
+  mode: Mode = "termo",
+): DailyStats {
   const maxAttempts = DAILY_MODE_ATTEMPTS[mode];
   const completed = Object.values(records)
     .filter((r) => r.mode === mode && (r.status === "won" || r.status === "lost"))
@@ -482,4 +517,55 @@ export function computeDailyStats(records: Record<string, DailyRecord>, todayKey
     distribution,
     recentHistory,
   };
+}
+
+export type DailyModeProgress = {
+  status: DailyStatus;
+  attempts: number;
+};
+
+/** Returns today's saved progress per mode for the Home card without needing the full dictionary. */
+export function getDailyModeProgress(
+  dateKey: string,
+  userId?: string,
+  remoteRaw?: unknown,
+): Record<Mode, DailyModeProgress | null> {
+  const result: Record<Mode, DailyModeProgress | null> = {
+    termo: null,
+    dueto: null,
+    quarteto: null,
+  };
+  if (typeof window === "undefined") return result;
+
+  if (userId) {
+    const store = mergeDailyStores(loadLocalDailyStore(userId), sanitizeDailyStore(remoteRaw));
+    for (const m of DAILY_MODES) {
+      const rec = store.records[dailyRecordKey(dateKey, m)];
+      if (rec && (rec.status !== "playing" || rec.guesses.length > 0)) {
+        result[m] = { status: rec.status, attempts: rec.guesses.length };
+      }
+    }
+    return result;
+  }
+
+  for (const m of DAILY_MODES) {
+    try {
+      const key = `${ANON_DAILY_PREFIX}${m}`;
+      let raw = window.localStorage.getItem(key);
+      if (!raw && m === "termo") raw = window.localStorage.getItem(LEGACY_ANON_DAILY_KEY);
+      if (!raw) continue;
+      const parsed = parseRawRecord(dailyRecordKey(dateKey, m), JSON.parse(raw));
+      if (
+        parsed &&
+        parsed.date === dateKey &&
+        parsed.mode === m &&
+        (parsed.status !== "playing" || parsed.guesses.length > 0)
+      ) {
+        result[m] = { status: parsed.status, attempts: parsed.guesses.length };
+      }
+    } catch {
+      // Ignore invalid local entries
+    }
+  }
+  return result;
 }

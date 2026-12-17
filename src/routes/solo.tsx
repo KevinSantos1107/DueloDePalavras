@@ -10,23 +10,72 @@ import { GridColumn } from "@/components/room/GridColumn";
 import { usePhysicalKeys } from "@/components/room/useKeys";
 import type { Guess, Typing } from "@/components/room/useRoom";
 import { Button } from "@/components/ui/button";
-import { evaluateGuess, pickAiGuess, pickAiSecrets } from "@/lib/soloAi";
-import { MODES, eraseLetter, isMode, keyMarks, normalizeWord, typeLetter, type Mode } from "@/lib/game";
+import { evaluateGuess, pickAiGuess, pickAiSecrets, type AiDifficulty } from "@/lib/soloAi";
+import {
+  MODES,
+  eraseLetter,
+  isMode,
+  keyMarks,
+  normalizeWord,
+  typeLetter,
+  type Mode,
+} from "@/lib/game";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/solo")({
   head: () => ({
     meta: [
       { title: "Modo Solo (vs IA) — LETRA DUEL" },
-      { name: "description", content: "Treine contra a Inteligência Artificial sem afetar seu ranking." },
+      {
+        name: "description",
+        content: "Treine contra a Inteligência Artificial sem afetar seu ranking.",
+      },
       { property: "og:title", content: "Modo Solo (vs IA) — LETRA DUEL" },
-      { property: "og:description", content: "Treine contra a Inteligência Artificial sem afetar seu ranking." },
+      {
+        property: "og:description",
+        content: "Treine contra a Inteligência Artificial sem afetar seu ranking.",
+      },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
+      { property: "og:image", content: "/og-cover.jpg" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "/og-cover.jpg" },
     ],
   }),
   component: SoloPage,
 });
+
+const SOLO_SCORE_KEY = "letra-duel-solo-score-v1";
+const DIFFICULTIES: { id: AiDifficulty; label: string }[] = [
+  { id: "easy", label: "Fácil" },
+  { id: "normal", label: "Normal" },
+  { id: "hard", label: "Difícil" },
+];
+
+type SoloScore = { player: number; ai: number };
+
+function loadSoloScore(): SoloScore {
+  if (typeof window === "undefined") return { player: 0, ai: 0 };
+  try {
+    const raw = window.localStorage.getItem(SOLO_SCORE_KEY);
+    if (!raw) return { player: 0, ai: 0 };
+    const parsed = JSON.parse(raw) as Partial<SoloScore>;
+    return {
+      player: typeof parsed.player === "number" && parsed.player >= 0 ? parsed.player : 0,
+      ai: typeof parsed.ai === "number" && parsed.ai >= 0 ? parsed.ai : 0,
+    };
+  } catch {
+    return { player: 0, ai: 0 };
+  }
+}
+
+function saveSoloScore(score: SoloScore) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(SOLO_SCORE_KEY, JSON.stringify(score));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const emptyRow = () => ["", "", "", "", ""];
 const OPP_RESULT_DELAY_MS = 2200;
@@ -36,7 +85,7 @@ const FINISH_REVEAL_MS = 1950;
 
 function SoloPage() {
   return (
-    <PublicShell>
+    <PublicShell hideFooter>
       <main className="mx-auto w-full max-w-6xl">
         <SoloGame />
       </main>
@@ -81,7 +130,9 @@ function SoloGame() {
     return (
       <div className="px-4 py-20 text-center">
         <p className="font-semibold text-destructive">{loadErr}</p>
-        <Link to="/" className="mt-4 inline-block underline">Voltar ao início</Link>
+        <Link to="/" className="mt-4 inline-block underline">
+          Voltar ao início
+        </Link>
       </div>
     );
   }
@@ -109,8 +160,12 @@ function SoloMatch({
   dictSet: Set<string>;
 }) {
   const size = MODES[mode].size;
+  const [difficulty, setDifficulty] = useState<AiDifficulty>("normal");
+  const [score, setScore] = useState<SoloScore>(() => loadSoloScore());
   const [phase, setPhase] = useState<"setup" | "playing" | "finished">("setup");
-  const [setupWords, setSetupWords] = useState<string[][]>(() => Array.from({ length: size }, emptyRow));
+  const [setupWords, setSetupWords] = useState<string[][]>(() =>
+    Array.from({ length: size }, emptyRow),
+  );
   const [activeWord, setActiveWord] = useState(0);
   const [setupSel, setSetupSel] = useState(0);
 
@@ -201,7 +256,12 @@ function SoloMatch({
     const r = k === "Backspace" ? eraseLetter(cur, setupSel) : typeLetter(cur, setupSel, k);
     setSetupWords(setupWords.map((w, i) => (i === activeWord ? r.letters : w)));
     setSetupSel(r.sel);
-    if (k !== "Backspace" && r.letters.every(Boolean) && activeWord < size - 1 && !(setupWords[activeWord + 1] ?? []).some(Boolean)) {
+    if (
+      k !== "Backspace" &&
+      r.letters.every(Boolean) &&
+      activeWord < size - 1 &&
+      !(setupWords[activeWord + 1] ?? []).some(Boolean)
+    ) {
       setActiveWord(activeWord + 1);
       setSetupSel(0);
     }
@@ -271,6 +331,11 @@ function SoloMatch({
     if (nextSolved.size >= size) {
       setIsFinishing(true);
       finishTimerRef.current = setTimeout(() => {
+        setScore((prev) => {
+          const next = { ...prev, player: prev.player + 1 };
+          saveSoloScore(next);
+          return next;
+        });
         setWinner("player");
         setPhase("finished");
       }, FINISH_REVEAL_MS);
@@ -295,14 +360,37 @@ function SoloMatch({
       setDraft({ ...draft, sel: Math.min(4, draft.sel + 1) });
       return;
     }
-    setDraft(k === "Backspace" ? eraseLetter(draft.letters, draft.sel) : typeLetter(draft.letters, draft.sel, k));
+    setDraft(
+      k === "Backspace"
+        ? eraseLetter(draft.letters, draft.sel)
+        : typeLetter(draft.letters, draft.sel, k),
+    );
   }
 
-  usePhysicalKeys(phase === "setup" ? onSetupKey : onBattleKey, phase === "setup" || (phase === "playing" && myTurn && !isFinishing));
+  usePhysicalKeys(
+    phase === "setup" ? onSetupKey : onBattleKey,
+    phase === "setup" || (phase === "playing" && myTurn && !isFinishing),
+  );
 
   // Keep latest state in refs so updating aiGuesses/aiSolved never cancels the turn-switch timer
-  const stateRef = useRef({ dict, aiGuesses, aiSolved, mySecrets, myGuessesLen: myGuesses.length, size });
-  stateRef.current = { dict, aiGuesses, aiSolved, mySecrets, myGuessesLen: myGuesses.length, size };
+  const stateRef = useRef({
+    dict,
+    aiGuesses,
+    aiSolved,
+    mySecrets,
+    myGuessesLen: myGuesses.length,
+    size,
+    difficulty,
+  });
+  stateRef.current = {
+    dict,
+    aiGuesses,
+    aiSolved,
+    mySecrets,
+    myGuessesLen: myGuesses.length,
+    size,
+    difficulty,
+  };
 
   // AI plays exactly ONE move per turn, then hands the turn back to the player
   useEffect(() => {
@@ -313,7 +401,7 @@ function SoloMatch({
 
     const thinkTimer = setTimeout(() => {
       const s = stateRef.current;
-      const g = pickAiGuess(s.dict, s.aiGuesses, s.size);
+      const g = pickAiGuess(s.dict, s.aiGuesses, s.size, s.difficulty);
       const nextSolved = new Set(s.aiSolved);
       const solvedNow: Record<string, string> = {};
       const fb = s.mySecrets.map((sec, idx) => {
@@ -342,6 +430,11 @@ function SoloMatch({
       if (nextSolved.size >= s.size) {
         setIsFinishing(true);
         finishTimerRef.current = setTimeout(() => {
+          setScore((prev) => {
+            const next = { ...prev, ai: prev.ai + 1 };
+            saveSoloScore(next);
+            return next;
+          });
           setWinner("ai");
           setPhase("finished");
         }, FINISH_REVEAL_MS);
@@ -374,12 +467,14 @@ function SoloMatch({
   const marks = useMemo(() => keyMarks(myGuesses, size), [myGuesses, size]);
   const solvedMineMap = useMemo(() => {
     const m = new Map<number, string>();
-    for (const g of myGuesses) for (const [k, v] of Object.entries(g.solved_now)) m.set(Number(k) - 1, v);
+    for (const g of myGuesses)
+      for (const [k, v] of Object.entries(g.solved_now)) m.set(Number(k) - 1, v);
     return m;
   }, [myGuesses]);
   const solvedAiMap = useMemo(() => {
     const m = new Map<number, string>();
-    for (const g of aiGuesses) for (const [k, v] of Object.entries(g.solved_now)) m.set(Number(k) - 1, v);
+    for (const g of aiGuesses)
+      for (const [k, v] of Object.entries(g.solved_now)) m.set(Number(k) - 1, v);
     return m;
   }, [aiGuesses]);
 
@@ -388,11 +483,53 @@ function SoloMatch({
       <div className="mx-auto max-w-xl space-y-5 px-3 py-5 sm:space-y-6 sm:px-4 sm:py-8">
         <div className="flex flex-wrap items-center justify-center gap-2">
           {(Object.keys(MODES) as Mode[]).map((m) => (
-            <Button key={m} variant={mode === m ? "default" : "outline"} size="sm" onClick={() => onChangeMode(m)}>
+            <Button
+              key={m}
+              variant={mode === m ? "default" : "outline"}
+              size="sm"
+              onClick={() => onChangeMode(m)}
+            >
               {MODES[m].name}
             </Button>
           ))}
         </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="text-xs font-semibold text-muted-foreground">Dificuldade:</span>
+          {DIFFICULTIES.map((d) => (
+            <Button
+              key={d.id}
+              variant={difficulty === d.id ? "secondary" : "ghost"}
+              size="sm"
+              className={cn(
+                "h-8 px-3 text-xs",
+                difficulty === d.id && "border border-primary/40 font-bold text-foreground",
+              )}
+              onClick={() => setDifficulty(d.id)}
+            >
+              {d.label}
+            </Button>
+          ))}
+        </div>
+
+        {(score.player > 0 || score.ai > 0) && (
+          <div className="mx-auto flex w-fit items-center gap-3 rounded-full border bg-card px-4 py-1.5 text-xs font-semibold">
+            <span>
+              Placar local: Você {score.player} × {score.ai} IA
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const reset = { player: 0, ai: 0 };
+                setScore(reset);
+                saveSoloScore(reset);
+              }}
+              className="text-muted-foreground underline hover:text-foreground"
+            >
+              Zerar
+            </button>
+          </div>
+        )}
 
         <div className="text-center">
           <span className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-deep">
@@ -402,13 +539,17 @@ function SoloMatch({
             Defina {size === 1 ? "sua palavra secreta" : `suas ${size} palavras secretas`}
           </h1>
           <p className="mt-1 flex items-center justify-center gap-1 text-sm text-muted-foreground">
-            <Lock className="h-3.5 w-3.5" /> A IA tentará descobrir {size === 1 ? "essa palavra" : "essas palavras"} antes de você.
+            <Lock className="h-3.5 w-3.5" /> A IA tentará descobrir{" "}
+            {size === 1 ? "essa palavra" : "essas palavras"} antes de você.
           </p>
         </div>
 
         <div className="flex flex-col items-center gap-2.5 sm:gap-3 [--tile-size:clamp(28px,13vw,56px)]">
           {setupWords.map((w, wi) => (
-            <div key={wi} className={cn("rounded-xl p-1.5 sm:p-2", wi === activeWord && "bg-mine-soft")}>
+            <div
+              key={wi}
+              className={cn("rounded-xl p-1.5 sm:p-2", wi === activeWord && "bg-mine-soft")}
+            >
               <div className="flex gap-1 sm:gap-1.5">
                 {w.map((l, i) => (
                   <Tile
@@ -440,11 +581,25 @@ function SoloMatch({
     const won = winner === "player";
     return (
       <div className="mx-auto max-w-3xl space-y-8 px-4 py-6 sm:py-8">
-        <div className={cn("rounded-2xl p-6 text-center text-on-dark animate-in zoom-in-95 duration-500", won ? "bg-brand-dark" : "bg-brand-ink")}>
+        <div
+          className={cn(
+            "rounded-2xl p-6 text-center text-on-dark animate-in zoom-in-95 duration-500",
+            won ? "bg-brand-dark" : "bg-brand-ink",
+          )}
+        >
           <Trophy className="mx-auto h-10 w-10" />
-          <h1 className="mt-2 text-3xl font-extrabold">{won ? "Você venceu a IA!" : "A IA venceu!"}</h1>
-          <p className="mt-1 opacity-90">Modo Solo · {MODES[mode].name}</p>
-          <p className="mt-2 text-sm text-brand-vivid">Modo treino: não altera seus pontos no ranking</p>
+          <h1 className="mt-2 text-3xl font-extrabold">
+            {won ? "Você venceu a IA!" : "A IA venceu!"}
+          </h1>
+          <p className="mt-1 opacity-90">
+            Modo Solo · {MODES[mode].name} ({DIFFICULTIES.find((d) => d.id === difficulty)?.label})
+          </p>
+          <p className="mt-2 text-sm font-semibold text-on-dark/90">
+            Placar local: Você {score.player} × {score.ai} IA
+          </p>
+          <p className="mt-1 text-xs text-brand-vivid">
+            Modo treino: não altera seus pontos no ranking
+          </p>
         </div>
 
         <div className="grid gap-6 sm:grid-cols-2">
@@ -460,7 +615,12 @@ function SoloMatch({
             <h3 className="text-sm font-semibold text-muted-foreground">Suas palavras</h3>
             <div className="flex flex-col items-center gap-2">
               {mySecrets.map((w, i) => (
-                <RevealWord key={i} word={w} size="sm" delay={300 + aiSecrets.length * 700 + i * 700} />
+                <RevealWord
+                  key={i}
+                  word={w}
+                  size="sm"
+                  delay={300 + aiSecrets.length * 700 + i * 700}
+                />
               ))}
             </div>
           </div>
@@ -479,7 +639,8 @@ function SoloMatch({
   }
 
   const showMyDraft = myTurn && !isFinishing;
-  const boardFitClass = size === 4 ? "board-fit-quarteto" : size === 2 ? "board-fit-dueto" : "board-fit-termo";
+  const boardFitClass =
+    size === 4 ? "board-fit-quarteto" : size === 2 ? "board-fit-dueto" : "board-fit-termo";
 
   return (
     <div
@@ -510,10 +671,16 @@ function SoloMatch({
           <span
             className={cn(
               "h-2 w-2 shrink-0 rounded-full sm:h-2.5 sm:w-2.5",
-              isFinishing ? "bg-brand-vivid" : myTurn ? "animate-pulse bg-brand-dark" : "bg-brand-gray",
+              isFinishing
+                ? "bg-brand-vivid"
+                : myTurn
+                  ? "animate-pulse bg-brand-dark"
+                  : "bg-brand-gray",
             )}
           />
-          <span className="truncate">{isFinishing ? "Partida finalizada!" : myTurn ? "É sua vez!" : "IA pensando…"}</span>
+          <span className="truncate">
+            {isFinishing ? "Partida finalizada!" : myTurn ? "É sua vez!" : "IA pensando…"}
+          </span>
         </span>
         <span className="flex shrink-0 items-center gap-1 text-xs opacity-90 sm:gap-1.5 sm:text-sm">
           <Bot className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -530,10 +697,14 @@ function SoloMatch({
           onClick={() => setTab("mine")}
           className={cn(
             "flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition active:scale-95 sm:py-1.5 sm:text-sm",
-            tab === "mine" ? "bg-primary text-brand-dark shadow-xs" : "text-muted-foreground hover:text-foreground",
+            tab === "mine"
+              ? "bg-primary text-brand-dark shadow-xs"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
-          <span className="truncate">Seu tabuleiro · {solvedMineMap.size}/{size}</span>
+          <span className="truncate">
+            Seu tabuleiro · {solvedMineMap.size}/{size}
+          </span>
         </button>
         <button
           type="button"
@@ -542,10 +713,14 @@ function SoloMatch({
           onClick={() => setTab("opp")}
           className={cn(
             "flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition active:scale-95 sm:py-1.5 sm:text-sm",
-            tab === "opp" ? "bg-primary text-brand-dark shadow-xs" : "text-muted-foreground hover:text-foreground",
+            tab === "opp"
+              ? "bg-primary text-brand-dark shadow-xs"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
-          <span className="truncate">IA · {solvedAiMap.size}/{size}</span>
+          <span className="truncate">
+            IA · {solvedAiMap.size}/{size}
+          </span>
         </button>
       </div>
 

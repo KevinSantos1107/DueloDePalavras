@@ -17,18 +17,18 @@ import { Toaster } from "../components/ui/sonner";
 function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
+      <div className="max-w-md rounded-2xl border bg-card p-8 text-center shadow-card">
+        <p className="text-6xl font-extrabold tracking-tight text-primary">404</p>
+        <h1 className="mt-3 text-xl font-bold text-foreground">Página não encontrada</h1>
+        <p className="mt-2 text-pretty text-sm text-muted-foreground">
+          A página que você procura não existe ou foi movida.
         </p>
         <div className="mt-6">
           <Link
             to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-brand-dark transition-colors hover:bg-brand-vivid"
           >
-            Go home
+            Voltar ao início
           </Link>
         </div>
       </div>
@@ -42,28 +42,29 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
+      <div className="max-w-md rounded-2xl border bg-card p-8 text-center shadow-card">
+        <h1 className="text-xl font-bold tracking-tight text-foreground">
+          Ops! Esta página não carregou
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+        <p className="mt-2 text-pretty text-sm text-muted-foreground">
+          Algo deu errado por aqui. Tente recarregar a página ou voltar para o início.
         </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <div className="mt-6 flex flex-wrap justify-center gap-2.5">
           <button
+            type="button"
             onClick={() => {
               router.invalidate();
               reset();
             }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-brand-dark transition-colors hover:bg-brand-vivid"
           >
-            Try again
+            Tentar novamente
           </button>
           <a
             href="/"
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-input bg-background px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
-            Go home
+            Voltar ao início
           </a>
         </div>
       </div>
@@ -78,11 +79,21 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" },
+      {
+        name: "viewport",
+        content:
+          "width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover",
+      },
       { title: "LETRA DUEL — Duelo de Palavras Online" },
-      { name: "description", content: "Duelo de palavras multiplayer em tempo real: Termo, Dueto e Quarteto." },
+      {
+        name: "description",
+        content: "Duelo de palavras multiplayer em tempo real: Termo, Dueto e Quarteto.",
+      },
       { property: "og:title", content: "LETRA DUEL — Duelo de Palavras Online" },
-      { property: "og:description", content: "Duelo de palavras multiplayer em tempo real: Termo, Dueto e Quarteto." },
+      {
+        property: "og:description",
+        content: "Duelo de palavras multiplayer em tempo real: Termo, Dueto e Quarteto.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -93,7 +104,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap",
+      },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
     ],
   }),
@@ -130,7 +144,10 @@ function RootComponent() {
       if (e.ctrlKey || e.metaKey) e.preventDefault();
     };
     const preventKeyZoom = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "-" || e.key === "=" || e.key === "0")) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        (e.key === "+" || e.key === "-" || e.key === "=" || e.key === "0")
+      ) {
         e.preventDefault();
       }
     };
@@ -154,7 +171,12 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <AuthProvider>
         <Outlet />
-        <Toaster position="top-center" visibleToasts={1} duration={1400} swipeDirections={["top", "left", "right"]} />
+        <Toaster
+          position="top-center"
+          visibleToasts={1}
+          duration={1400}
+          swipeDirections={["top", "left", "right"]}
+        />
       </AuthProvider>
     </QueryClientProvider>
   );
