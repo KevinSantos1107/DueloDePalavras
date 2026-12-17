@@ -1,4 +1,5 @@
-import { ArrowRight, Swords, Trophy } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, Swords, Trophy, Users } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -6,9 +7,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { MODES, type Mode } from "@/lib/game";
 
+const MODE_KEYS = Object.keys(MODES) as Mode[];
 const MODE_LETTERS: Record<Mode, string[]> = {
   termo: ["T"],
   dueto: ["D", "U"],
@@ -52,6 +55,38 @@ function ModeIcon({ mode, compact }: { mode: Mode; compact?: boolean }) {
   );
 }
 
+function QueueBadge({ count, loading }: { count: number | null; loading: boolean }) {
+  if (loading) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-dark/70 px-2.5 py-0.5 text-[11px] font-medium text-brand-gray">
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-gray/60" />
+        Verificando fila…
+      </span>
+    );
+  }
+
+  if (count === null) return null;
+
+  const hasWaiting = count > 0;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+        hasWaiting ? "bg-brand-vivid/20 text-brand-vivid" : "bg-brand-dark/70 text-brand-gray",
+      )}
+    >
+      <span
+        className={cn(
+          "h-1.5 w-1.5 rounded-full",
+          hasWaiting ? "animate-pulse bg-brand-vivid" : "bg-brand-gray/60",
+        )}
+      />
+      <Users className="h-3 w-3" aria-hidden="true" />
+      {count === 0 ? "0 na fila" : count === 1 ? "1 na fila" : `${count} na fila`}
+    </span>
+  );
+}
+
 interface OnlineModeModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -59,6 +94,46 @@ interface OnlineModeModalProps {
 }
 
 export function OnlineModeModal({ open, onOpenChange, onSelectMode }: OnlineModeModalProps) {
+  const [counts, setCounts] = useState<Record<Mode, number | null>>({
+    termo: null,
+    dueto: null,
+    quarteto: null,
+  });
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+
+    async function fetchCounts(initial: boolean) {
+      if (initial) setLoading(true);
+      const results = await Promise.all(
+        MODE_KEYS.map(async (m) => {
+          try {
+            const { data, error } = await supabase.rpc("queue_count", { p_mode: m });
+            if (error || typeof data !== "number") return [m, null] as const;
+            return [m, Math.max(0, data)] as const;
+          } catch {
+            return [m, null] as const;
+          }
+        }),
+      );
+      if (!active) return;
+      const next: Record<Mode, number | null> = { termo: null, dueto: null, quarteto: null };
+      for (const [m, count] of results) next[m] = count;
+      setCounts(next);
+      setLoading(false);
+    }
+
+    void fetchCounts(true);
+    const interval = setInterval(() => void fetchCounts(false), 5000);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [open]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
@@ -70,14 +145,15 @@ export function OnlineModeModal({ open, onOpenChange, onSelectMode }: OnlineMode
             Escolha o modo do Duelo Online
           </DialogTitle>
           <DialogDescription className="text-pretty">
-            Partida 1 vs 1 em tempo real. Você entra na fila automática ou pode criar uma sala
-            privada para convidar um amigo.
+            Partida 1 vs 1 em tempo real. Veja quantos jogadores estão na fila de cada modo ou crie
+            uma sala privada para convidar um amigo.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
-          {(Object.keys(MODES) as Mode[]).map((m) => {
+          {MODE_KEYS.map((m) => {
             const info = MODES[m];
+            const count = counts[m];
             return (
               <button
                 key={m}
@@ -99,7 +175,7 @@ export function OnlineModeModal({ open, onOpenChange, onSelectMode }: OnlineMode
                 </div>
 
                 <div className="min-w-0 flex-1 sm:mt-3 sm:flex sm:flex-col sm:items-center">
-                  <div className="flex flex-wrap items-center gap-2 sm:justify-center">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:justify-center">
                     <h3 className="text-base font-bold tracking-wide sm:text-lg">
                       {info.name.toUpperCase()}
                     </h3>
@@ -112,10 +188,13 @@ export function OnlineModeModal({ open, onOpenChange, onSelectMode }: OnlineMode
                       ? "1 palavra de 5 letras"
                       : `${info.size} palavras simultâneas`}
                   </p>
-                  <span className="mt-2.5 hidden items-center gap-1 text-xs font-semibold text-tile-present sm:inline-flex">
-                    <Trophy className="h-3.5 w-3.5" aria-hidden="true" /> +{info.points} pts por
-                    vitória
-                  </span>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:mt-2.5 sm:flex-col sm:gap-2">
+                    <QueueBadge count={count} loading={loading} />
+                    <span className="hidden items-center gap-1 text-xs font-semibold text-tile-present sm:inline-flex">
+                      <Trophy className="h-3.5 w-3.5" aria-hidden="true" /> +{info.points} pts por
+                      vitória
+                    </span>
+                  </div>
                 </div>
 
                 <span className="flex shrink-0 items-center justify-center rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-brand-dark transition group-hover:bg-brand-vivid sm:mt-4 sm:w-full sm:gap-1.5 sm:py-2.5 sm:text-sm">
