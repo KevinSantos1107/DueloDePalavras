@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Flag, Loader2, Wifi, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,12 +16,20 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
-import { MODES, eraseLetter, errorMessage, isMode, keyMarks, typeLetter } from "@/lib/game";
+import {
+  MODES,
+  TURN_TIMEOUT_SECONDS,
+  eraseLetter,
+  errorMessage,
+  isMode,
+  keyMarks,
+  turnSecondsRemaining,
+  typeLetter,
+} from "@/lib/game";
 import { usePhysicalKeys } from "./useKeys";
 import { GridColumn } from "./GridColumn";
 import type { Guess, Room, Typing } from "./useRoom";
 
-const TIMEOUT_S = 90;
 const OPP_RESULT_DELAY_MS = 2200; // ~1.66s tile reveal + ~0.5s reading pause
 const TURN_NOTICE_MS = 1400;
 const FLIP_HOLD_MS = 1800;
@@ -46,6 +55,7 @@ export function Battle({
   sendTyping: (t: Typing) => void;
   clearOppTyping: () => void;
 }) {
+  const qc = useQueryClient();
   const size = isMode(room.mode) ? MODES[room.mode].size : 1;
   const isFinished = room.status === "finished";
   const myTurn = !isFinished && room.current_turn === userId;
@@ -62,6 +72,11 @@ export function Battle({
   const knownIdsRef = useRef<Set<string> | null>(null);
   const preSubmitMineLenRef = useRef<number | null>(null);
   const oppHoldUntilRef = useRef<number>(0);
+  const timeoutInFlightRef = useRef(false);
+  const lastTimeoutAttemptRef = useRef(0);
+  const timeoutPassedLocallyRef = useRef(false);
+  const prevLastActivityRef = useRef(room.last_activity);
+  const prevGuessesLenRef = useRef(guesses.length);
 
   const mine = useMemo(() => guesses.filter((g) => g.user_id === userId), [guesses, userId]);
   const theirs = useMemo(() => guesses.filter((g) => g.user_id !== userId), [guesses, userId]);
@@ -132,23 +147,49 @@ export function Battle({
     if (!myTurn) setAwaitingTurnSync(false);
   }, [myTurn]);
 
-  // Wait for opponent's flip animation (~1.66s) + ~1.5s read time before switching back to my board.
+  // Wait for opponent's flip animation (~1.66s) + ~0.5s read time before switching back to my board.
   const prevTurn = useRef(room.current_turn);
   const pendingTurnSwitchRef = useRef(false);
   useEffect(() => {
     const turnChanged = prevTurn.current !== room.current_turn;
+    const guessAdded = guesses.length > prevGuessesLenRef.current;
+    const prevLastMs = new Date(prevLastActivityRef.current).getTime();
+    const wasNearTimeout =
+      Number.isFinite(prevLastMs) && Date.now() - prevLastMs >= (TURN_TIMEOUT_SECONDS - 5) * 1000;
+    const passedByLocalTimeout = timeoutPassedLocallyRef.current;
+
     prevTurn.current = room.current_turn;
+    prevLastActivityRef.current = room.last_activity;
+    prevGuessesLenRef.current = guesses.length;
+
     if (turnChanged) {
+      timeoutPassedLocallyRef.current = false;
       setAwaitingTurnSync(false);
-      if (!isFinished && myTurn) {
-        pendingTurnSwitchRef.current = true;
+      if (!isFinished) {
+        if ((passedByLocalTimeout || wasNearTimeout) && !guessAdded) {
+          toast.info(
+            myTurn
+              ? "Tempo do adversário esgotado! A vez passou para você."
+              : "Tempo esgotado (60s)! A vez passou para o adversário.",
+          );
+        }
+        if (myTurn) {
+          pendingTurnSwitchRef.current = true;
+        }
       }
     }
 
     if (isFinished || !myTurn || !pendingTurnSwitchRef.current) return;
 
     const remainingOppHold = oppHoldUntilRef.current - Date.now();
-    const delay = tabRef.current === "opp" ? (remainingOppHold > 0 ? remainingOppHold : OPP_RESULT_DELAY_MS) : 0;
+    const delay =
+      passedByLocalTimeout && !guessAdded
+        ? 0
+        : tabRef.current === "opp"
+          ? remainingOppHold > 0
+            ? remainingOppHold
+            : OPP_RESULT_DELAY_MS
+          : 0;
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
     const switchTimer = setTimeout(() => {
       pendingTurnSwitchRef.current = false;
@@ -161,7 +202,7 @@ export function Battle({
       clearTimeout(switchTimer);
       if (hideTimer) clearTimeout(hideTimer);
     };
-  }, [room.current_turn, myTurn, isFinished, theirs.length]);
+  }, [room.current_turn, room.last_activity, myTurn, isFinished, theirs.length, guesses.length]);
 
   useEffect(() => {
     if (!turnNotice) return;
@@ -177,7 +218,10 @@ export function Battle({
 
   async function submit(): Promise<void> {
     const word = draft.letters.join("");
-    if (word.length !== 5) { toast.error("Preencha os 5 quadrados."); return; }
+    if (word.length !== 5) {
+      toast.error("Preencha os 5 quadrados.");
+      return;
+    }
     preSubmitMineLenRef.current = mine.length;
     setPendingSubmitLetters(draft.letters);
     setAwaitingTurnSync(true);
@@ -198,13 +242,30 @@ export function Battle({
     if (k === "Enter") return void submit();
     if (k === "ArrowLeft") return update({ ...draft, sel: Math.max(0, draft.sel - 1) });
     if (k === "ArrowRight") return update({ ...draft, sel: Math.min(4, draft.sel + 1) });
-    update(k === "Backspace" ? eraseLetter(draft.letters, draft.sel) : typeLetter(draft.letters, draft.sel, k));
+    update(
+      k === "Backspace"
+        ? eraseLetter(draft.letters, draft.sel)
+        : typeLetter(draft.letters, draft.sel, k),
+    );
   }
   usePhysicalKeys(onKey);
 
-  const idle = Math.floor((now - new Date(room.last_activity).getTime()) / 1000);
-  const canClaim = !isFinished && !myTurn && idle >= TIMEOUT_S;
-  const canType = myTurn && !busy && !awaitingTurnSync && !isFinished;
+  const remaining = turnSecondsRemaining(room.last_activity, now, TURN_TIMEOUT_SECONDS);
+  const warningTime = !isFinished && remaining <= 20 && remaining > 10;
+  const urgentTime = !isFinished && remaining <= 10;
+  const turnTimerDelayMs = useMemo(() => {
+    const lastMs = new Date(room.last_activity).getTime();
+    if (!Number.isFinite(lastMs)) return 0;
+    return Math.max(0, Math.min(TURN_TIMEOUT_SECONDS * 1000, Date.now() - lastMs));
+    // Re-sync starting offset only when the active turn or its timestamp changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.current_turn, room.last_activity]);
+  const turnBarStyle = {
+    "--turn-duration": `${TURN_TIMEOUT_SECONDS * 1000}ms`,
+    "--turn-delay": `-${turnTimerDelayMs}ms`,
+    "--turn-progress": String(Math.max(0, Math.min(1, remaining / TURN_TIMEOUT_SECONDS))),
+  } as CSSProperties;
+  const canType = myTurn && !busy && !awaitingTurnSync && !isFinished && remaining > 0;
   const myVisibleDraft: Typing | null = pendingSubmitLetters
     ? { letters: pendingSubmitLetters, sel: -1 }
     : canType
@@ -212,14 +273,38 @@ export function Battle({
       : null;
   const oppHasTyped = Boolean(oppTyping?.letters.some(Boolean));
   const oppVisibleDraft: Typing | null =
-    !isFinished && (!myTurn || oppHasTyped) ? (oppTyping ?? { letters: ["", "", "", "", ""], sel: -1 }) : null;
-  const boardFitClass = size === 4 ? "board-fit-quarteto" : size === 2 ? "board-fit-dueto" : "board-fit-termo";
+    !isFinished && (!myTurn || oppHasTyped)
+      ? (oppTyping ?? { letters: ["", "", "", "", ""], sel: -1 })
+      : null;
+  const boardFitClass =
+    size === 4 ? "board-fit-quarteto" : size === 2 ? "board-fit-dueto" : "board-fit-termo";
 
-  async function claim() {
-    const { data, error } = await supabase.rpc("claim_timeout", { p_room: room.id });
-    if (error) toast.error(errorMessage(error));
-    else if (!data) toast.message("O adversário ainda está ativo.");
-  }
+  // Automatically pass turn when the 60-second turn timer expires.
+  useEffect(() => {
+    if (isFinished || remaining > 0 || timeoutInFlightRef.current) return;
+    if (now - lastTimeoutAttemptRef.current < 3000) return;
+
+    timeoutInFlightRef.current = true;
+    lastTimeoutAttemptRef.current = now;
+
+    async function passTurnOnTimeout() {
+      try {
+        const { data, error } = await supabase.rpc("claim_timeout", { p_room: room.id });
+        if (error) {
+          toast.error(errorMessage(error));
+          return;
+        }
+        if (data) {
+          timeoutPassedLocallyRef.current = true;
+          void qc.invalidateQueries({ queryKey: ["room", room.id] });
+        }
+      } finally {
+        timeoutInFlightRef.current = false;
+      }
+    }
+
+    void passTurnOnTimeout();
+  }, [isFinished, remaining, now, room.id, qc]);
 
   async function forfeit() {
     const { error } = await supabase.rpc("forfeit", { p_room: room.id });
@@ -246,31 +331,43 @@ export function Battle({
 
       <div
         className={cn(
-          "flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-on-dark transition-colors duration-200 sm:px-4 sm:py-2.5",
-          isFinished ? "bg-brand-dark" : myTurn ? "bg-primary text-brand-dark" : "bg-brand-ink",
+          "relative flex shrink-0 items-center justify-between gap-2 overflow-hidden rounded-xl px-3 pt-1.5 text-on-dark transition-all duration-300 sm:px-4 sm:pt-2.5",
+          isFinished
+            ? "bg-brand-dark pb-1.5 sm:pb-2.5"
+            : myTurn
+              ? "bg-primary pb-2.5 text-brand-dark sm:pb-3.5"
+              : "bg-brand-ink pb-2.5 sm:pb-3.5",
+          urgentTime && myTurn && "ring-2 ring-destructive/70",
         )}
         role="status"
       >
         <span className="flex min-w-0 items-center gap-1.5 text-sm font-bold sm:gap-2 sm:text-base">
           <span
             className={cn(
-              "h-2 w-2 shrink-0 rounded-full sm:h-2.5 sm:w-2.5",
-              isFinished ? "bg-brand-vivid" : myTurn ? "animate-pulse bg-brand-dark" : "bg-brand-gray",
+              "h-2 w-2 shrink-0 rounded-full transition-colors duration-300 sm:h-2.5 sm:w-2.5",
+              isFinished
+                ? "bg-brand-vivid"
+                : urgentTime && myTurn
+                  ? "animate-pulse bg-destructive"
+                  : myTurn
+                    ? "animate-pulse bg-brand-dark"
+                    : "bg-brand-gray",
             )}
           />
-          <span className="truncate">{isFinished ? "Partida finalizada!" : myTurn ? "É sua vez!" : "Vez do adversário"}</span>
+          <span className="truncate">
+            {isFinished ? "Partida finalizada!" : myTurn ? "É sua vez!" : "Vez do adversário"}
+          </span>
         </span>
         <div className="flex shrink-0 items-center gap-1.5 text-xs sm:gap-2 sm:text-sm">
           <span className="flex items-center gap-1 opacity-90">
-            {oppOnline ? <Wifi className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> : <WifiOff className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
+            {oppOnline ? (
+              <Wifi className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            ) : (
+              <WifiOff className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            )}
             <span className="max-w-20 truncate sm:max-w-32">{oppName}</span>
             <span className="hidden sm:inline">{oppOnline ? "online" : "offline"}</span>
           </span>
-          {canClaim && (
-            <Button variant="secondary" size="sm" className="h-7 px-2 text-[11px]" onClick={() => void claim()}>
-              W.O.
-            </Button>
-          )}
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button
@@ -280,7 +377,9 @@ export function Battle({
                 aria-label="Desistir"
                 className={cn(
                   "h-7 px-2 text-xs",
-                  myTurn ? "text-brand-dark hover:bg-brand-dark/10" : "text-on-dark hover:bg-white/10",
+                  myTurn
+                    ? "text-brand-dark hover:bg-brand-dark/10"
+                    : "text-on-dark hover:bg-white/10",
                 )}
               >
                 <Flag className="h-3.5 w-3.5" />
@@ -289,7 +388,9 @@ export function Battle({
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogTitle>Desistir da partida?</AlertDialogTitle>
-              <AlertDialogDescription>Você perde a partida e os pontos de derrota.</AlertDialogDescription>
+              <AlertDialogDescription>
+                Você perde a partida e os pontos de derrota.
+              </AlertDialogDescription>
               <AlertDialogFooter>
                 <AlertDialogCancel>Continuar jogando</AlertDialogCancel>
                 <AlertDialogAction onClick={() => void forfeit()}>Desistir</AlertDialogAction>
@@ -297,13 +398,49 @@ export function Battle({
             </AlertDialogContent>
           </AlertDialog>
         </div>
+
+        {!isFinished && (
+          <div
+            role="progressbar"
+            aria-label="Tempo restante da jogada"
+            aria-valuemin={0}
+            aria-valuemax={TURN_TIMEOUT_SECONDS}
+            aria-valuenow={remaining}
+            className={cn(
+              "absolute inset-x-0 bottom-0 h-[4px] sm:h-[5px]",
+              myTurn ? "bg-brand-dark/20" : "bg-white/12",
+            )}
+          >
+            <div
+              key={`${room.current_turn ?? ""}-${room.last_activity}`}
+              style={turnBarStyle}
+              className={cn(
+                "turn-bar-fill h-full w-full rounded-r-full transition-colors duration-500",
+                urgentTime
+                  ? "animate-pulse bg-destructive shadow-[0_0_10px_var(--destructive)]"
+                  : warningTime
+                    ? myTurn
+                      ? "bg-brand-dark/90"
+                      : "bg-tile-present"
+                    : myTurn
+                      ? "bg-brand-dark/65"
+                      : "bg-brand-vivid/90",
+              )}
+            />
+          </div>
+        )}
       </div>
 
       <div className="grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-secondary p-1" role="tablist">
         <TabBtn active={tab === "mine"} onClick={() => setTab("mine")} live={myTurn} tone="mine">
           Seu tabuleiro · {solvedMine.size}/{size}
         </TabBtn>
-        <TabBtn active={tab === "opp"} onClick={() => setTab("opp")} live={!isFinished && !myTurn} tone="opponent">
+        <TabBtn
+          active={tab === "opp"}
+          onClick={() => setTab("opp")}
+          live={!isFinished && !myTurn}
+          tone="opponent"
+        >
           {oppName} · {solvedTheirs.size}/{size}
         </TabBtn>
       </div>
@@ -402,10 +539,19 @@ function TabBtn({
       onClick={onClick}
       className={cn(
         "flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition active:scale-95 sm:gap-2 sm:py-1.5 sm:text-sm",
-        active ? "bg-primary text-brand-dark shadow-xs" : "text-muted-foreground hover:text-foreground",
+        active
+          ? "bg-primary text-brand-dark shadow-xs"
+          : "text-muted-foreground hover:text-foreground",
       )}
     >
-      {live && <span className={cn("h-2 w-2 shrink-0 animate-pulse rounded-full", active ? "bg-brand-dark" : tone === "mine" ? "bg-primary" : "bg-opponent")} />}
+      {live && (
+        <span
+          className={cn(
+            "h-2 w-2 shrink-0 animate-pulse rounded-full",
+            active ? "bg-brand-dark" : tone === "mine" ? "bg-primary" : "bg-opponent",
+          )}
+        />
+      )}
       <span className="truncate">{children}</span>
     </button>
   );

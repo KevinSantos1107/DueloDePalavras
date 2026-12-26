@@ -291,13 +291,17 @@ create or replace function public.claim_timeout(p_room uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare r public.rooms; me uuid := auth.uid(); opp uuid; my_ready boolean; opp_ready boolean;
 begin
-  select * into r from public.rooms where id = p_room;
+  select * into r from public.rooms where id = p_room for update;
   if not found or (me <> r.player1 and me is distinct from r.player2) then raise exception 'Sala inválida'; end if;
   opp := case when me = r.player1 then r.player2 else r.player1 end;
   my_ready := case when me = r.player1 then r.p1_ready else r.p2_ready end;
   opp_ready := case when me = r.player1 then r.p2_ready else r.p1_ready end;
-  if r.status = 'playing' and r.current_turn = opp and r.last_activity < now() - interval '90 seconds' then
-    perform public.finish_room(p_room, me, 'timeout'); return true;
+  if r.status = 'playing' and r.current_turn is not null and r.last_activity < now() - interval '60 seconds' then
+    update public.rooms
+    set current_turn = case when r.current_turn = r.player1 then r.player2 else r.player1 end,
+        last_activity = now()
+    where id = p_room;
+    return true;
   end if;
   if r.status = 'setup' and my_ready and not opp_ready and r.last_activity < now() - interval '180 seconds' then
     perform public.finish_room(p_room, me, 'timeout'); return true;

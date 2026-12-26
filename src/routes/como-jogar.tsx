@@ -170,8 +170,8 @@ function HowTo() {
             ))}
           </div>
           <p className="mt-3 text-sm text-muted-foreground">
-            Derrota no Duelo Online tira 5 pontos. Se o adversário ficar 90 segundos parado na vez
-            dele, você pode pedir a vitória por W.O.
+            Derrota no Duelo Online tira 5 pontos. Cada jogador tem 60 segundos para jogar na sua
+            vez; se o tempo acabar, a vez passa automaticamente para o adversário.
           </p>
         </section>
 

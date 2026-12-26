@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { eraseLetter, normalizeWord, typeLetter } from "@/lib/game";
+import { eraseLetter, normalizeWord, turnSecondsRemaining, typeLetter } from "@/lib/game";
 import { evaluateGuess, pickAiGuess, pickAiSecrets } from "@/lib/soloAi";
 import {
   clearAnonDailyRecord,
@@ -32,8 +32,14 @@ describe("seleção de quadrado", () => {
     expect(r.sel).toBe(0);
   });
   it("backspace apaga a posição selecionada, ou a anterior se estiver vazia", () => {
-    expect(eraseLetter(["A", "B", "", "", ""], 1)).toEqual({ letters: ["A", "", "", "", ""], sel: 1 });
-    expect(eraseLetter(["A", "B", "", "", ""], 2)).toEqual({ letters: ["A", "", "", "", ""], sel: 1 });
+    expect(eraseLetter(["A", "B", "", "", ""], 1)).toEqual({
+      letters: ["A", "", "", "", ""],
+      sel: 1,
+    });
+    expect(eraseLetter(["A", "B", "", "", ""], 2)).toEqual({
+      letters: ["A", "", "", "", ""],
+      sel: 1,
+    });
   });
   it("normaliza acentos", () => {
     expect(normalizeWord("águas")).toBe("AGUAS");
@@ -41,7 +47,9 @@ describe("seleção de quadrado", () => {
 });
 
 describe("IA do modo solo", () => {
-  const dictRaw = JSON.parse(readFileSync(resolve(process.cwd(), "public/pt-5-letters.json"), "utf8")) as string[];
+  const dictRaw = JSON.parse(
+    readFileSync(resolve(process.cwd(), "public/pt-5-letters.json"), "utf8"),
+  ) as string[];
   const dict = dictRaw.map((w) => normalizeWord(w)).filter((w) => w.length === 5);
 
   function simulateGame(secrets: string[]): string[] {
@@ -54,7 +62,14 @@ describe("IA do modo solo", () => {
         if (g === sec) solved.add(idx);
         return evaluateGuess(g, sec);
       });
-      guesses.push({ id: `ai-${turn}`, user_id: "ai", turn_no: turn + 1, guess: g, feedback: fb, solved_now: {} });
+      guesses.push({
+        id: `ai-${turn}`,
+        user_id: "ai",
+        turn_no: turn + 1,
+        guess: g,
+        feedback: fb,
+        solved_now: {},
+      });
     }
     return guesses.map((g) => g.guess);
   }
@@ -79,7 +94,14 @@ describe("IA do modo solo", () => {
           const hasPositive = Array.from(g).some((c, idx) => c === ch && fb[idx] !== "a");
           if (!hasPositive) eliminated.add(ch);
         }
-        guesses.push({ id: `ai-${turn}`, user_id: "ai", turn_no: turn + 1, guess: g, feedback: [fb], solved_now: {} });
+        guesses.push({
+          id: `ai-${turn}`,
+          user_id: "ai",
+          turn_no: turn + 1,
+          guess: g,
+          feedback: [fb],
+          solved_now: {},
+        });
         if (g === secret) break;
       }
       expect(guesses.at(-1)?.guess).toBe(secret);
@@ -102,7 +124,9 @@ describe("IA do modo solo", () => {
 });
 
 describe("Desafio diário", () => {
-  const dictRaw = JSON.parse(readFileSync(resolve(process.cwd(), "public/pt-5-letters.json"), "utf8")) as string[];
+  const dictRaw = JSON.parse(
+    readFileSync(resolve(process.cwd(), "public/pt-5-letters.json"), "utf8"),
+  ) as string[];
   const dictSet = new Set(dictRaw.map((w) => normalizeWord(w)).filter((w) => w.length === 5));
 
   it("gera palavras determinísticas distintas por modo no mesmo dia e troca no dia seguinte", () => {
@@ -129,11 +153,41 @@ describe("Desafio diário", () => {
 
   it("calcula sequência, assertividade e histórico separados por modo", () => {
     const records = {
-      [dailyRecordKey("2026-12-08", "termo")]: { date: "2026-12-08", mode: "termo" as const, words: ["TERMO"], guesses: ["A", "B", "C", "D"], status: "won" as const },
-      [dailyRecordKey("2026-12-09", "termo")]: { date: "2026-12-09", mode: "termo" as const, words: ["PEDRA"], guesses: ["A", "B", "C", "D", "E", "F"], status: "lost" as const },
-      [dailyRecordKey("2026-12-10", "termo")]: { date: "2026-12-10", mode: "termo" as const, words: ["CHUVA"], guesses: ["A", "B"], status: "won" as const },
-      [dailyRecordKey("2026-12-11", "termo")]: { date: "2026-12-11", mode: "termo" as const, words: ["LIVRO"], guesses: ["A", "B", "C"], status: "won" as const },
-      [dailyRecordKey("2026-12-11", "dueto")]: { date: "2026-12-11", mode: "dueto" as const, words: ["CORAL", "MUNDO"], guesses: ["A", "B", "C", "D", "E"], status: "won" as const },
+      [dailyRecordKey("2026-12-08", "termo")]: {
+        date: "2026-12-08",
+        mode: "termo" as const,
+        words: ["TERMO"],
+        guesses: ["A", "B", "C", "D"],
+        status: "won" as const,
+      },
+      [dailyRecordKey("2026-12-09", "termo")]: {
+        date: "2026-12-09",
+        mode: "termo" as const,
+        words: ["PEDRA"],
+        guesses: ["A", "B", "C", "D", "E", "F"],
+        status: "lost" as const,
+      },
+      [dailyRecordKey("2026-12-10", "termo")]: {
+        date: "2026-12-10",
+        mode: "termo" as const,
+        words: ["CHUVA"],
+        guesses: ["A", "B"],
+        status: "won" as const,
+      },
+      [dailyRecordKey("2026-12-11", "termo")]: {
+        date: "2026-12-11",
+        mode: "termo" as const,
+        words: ["LIVRO"],
+        guesses: ["A", "B", "C"],
+        status: "won" as const,
+      },
+      [dailyRecordKey("2026-12-11", "dueto")]: {
+        date: "2026-12-11",
+        mode: "dueto" as const,
+        words: ["CORAL", "MUNDO"],
+        guesses: ["A", "B", "C", "D", "E"],
+        status: "won" as const,
+      },
     };
 
     const termoStats = computeDailyStats(records, "2026-12-11", "termo");
@@ -160,15 +214,30 @@ describe("Desafio diário", () => {
   });
 
   it("preserva e salva o jogo anônimo ao fazer login sem sobrescrever dia já concluído", () => {
-    const anonWon = { date: "2026-12-11", mode: "termo" as const, words: ["TERMO"], guesses: ["AUDIO", "TERMO"], status: "won" as const };
+    const anonWon = {
+      date: "2026-12-11",
+      mode: "termo" as const,
+      words: ["TERMO"],
+      guesses: ["AUDIO", "TERMO"],
+      status: "won" as const,
+    };
     const promoted = mergePendingDailyIntoStore({ records: {} }, anonWon);
     expect(promoted.promoted).toBe(true);
-    expect(promoted.store.records[dailyRecordKey("2026-12-11", "termo")]?.guesses).toEqual(["AUDIO", "TERMO"]);
+    expect(promoted.store.records[dailyRecordKey("2026-12-11", "termo")]?.guesses).toEqual([
+      "AUDIO",
+      "TERMO",
+    ]);
     expect(promoted.store.records[dailyRecordKey("2026-12-11", "termo")]?.status).toBe("won");
 
     const alreadyDone = {
       records: {
-        [dailyRecordKey("2026-12-11", "termo")]: { date: "2026-12-11", mode: "termo" as const, words: ["TERMO"], guesses: ["PEDRA", "CHUVA", "TERMO"], status: "won" as const },
+        [dailyRecordKey("2026-12-11", "termo")]: {
+          date: "2026-12-11",
+          mode: "termo" as const,
+          words: ["TERMO"],
+          guesses: ["PEDRA", "CHUVA", "TERMO"],
+          status: "won" as const,
+        },
       },
     };
     const kept = mergePendingDailyIntoStore(alreadyDone, anonWon);
@@ -178,11 +247,20 @@ describe("Desafio diário", () => {
 
   it("salva o estado anônimo no localStorage no mesmo dia e reseta quando muda a data", () => {
     clearAnonDailyRecord();
-    saveAnonDailyRecord({ date: "2026-12-11", mode: "dueto", words: ["TERMO", "AUDIO"], guesses: ["PEDRA", "CHUVA"], status: "playing" });
+    saveAnonDailyRecord({
+      date: "2026-12-11",
+      mode: "dueto",
+      words: ["TERMO", "AUDIO"],
+      guesses: ["PEDRA", "CHUVA"],
+      status: "playing",
+    });
 
     const reloaded = loadAnonDailyRecord("2026-12-11", "dueto", ["TERMO", "AUDIO"]);
     expect(reloaded.guesses).toEqual(["PEDRA", "CHUVA"]);
-    expect(loadPendingDailyRecord("2026-12-11", "dueto", ["TERMO", "AUDIO"])?.guesses).toEqual(["PEDRA", "CHUVA"]);
+    expect(loadPendingDailyRecord("2026-12-11", "dueto", ["TERMO", "AUDIO"])?.guesses).toEqual([
+      "PEDRA",
+      "CHUVA",
+    ]);
 
     const nextDay = loadAnonDailyRecord("2026-12-12", "dueto", ["LIVRO", "NOITE"]);
     expect(nextDay.guesses).toEqual([]);
@@ -192,11 +270,31 @@ describe("Desafio diário", () => {
     expect(loadDailyDraftLetters("2026-12-11", "dueto")).toEqual(["C", "A", "", "", ""]);
     expect(loadDailyDraftLetters("2026-12-12", "dueto")).toEqual(["", "", "", "", ""]);
 
-    saveAnonDailyRecord({ date: "2026-12-11", mode: "termo", words: ["TERMO"], guesses: ["AUDIO"], status: "playing", ownerId: "u1" });
-    expect(loadPendingDailyRecord("2026-12-11", "termo", ["TERMO"], "u1")?.guesses).toEqual(["AUDIO"]);
+    saveAnonDailyRecord({
+      date: "2026-12-11",
+      mode: "termo",
+      words: ["TERMO"],
+      guesses: ["AUDIO"],
+      status: "playing",
+      ownerId: "u1",
+    });
+    expect(loadPendingDailyRecord("2026-12-11", "termo", ["TERMO"], "u1")?.guesses).toEqual([
+      "AUDIO",
+    ]);
     expect(loadPendingDailyRecord("2026-12-11", "termo", ["TERMO"], "u2")).toBeNull();
 
     clearDailyDraftLetters();
     clearAnonDailyRecord();
+  });
+});
+
+describe("temporizador de turno (60s)", () => {
+  it("calcula segundos restantes respeitando limites de 60s", () => {
+    const start = "2026-12-26T12:00:00.000Z";
+    const t0 = new Date(start).getTime();
+    expect(turnSecondsRemaining(start, t0 - 5000)).toBe(60);
+    expect(turnSecondsRemaining(start, t0 + 25000)).toBe(35);
+    expect(turnSecondsRemaining(start, t0 + 60000)).toBe(0);
+    expect(turnSecondsRemaining(start, t0 + 90000)).toBe(0);
   });
 });

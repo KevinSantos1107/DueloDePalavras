@@ -1,7 +1,10 @@
 export type Mode = "termo" | "dueto" | "quarteto";
 export type Mark = "c" | "p" | "a";
 
-export const MODES: Record<Mode, { name: string; size: number; points: number; description: string }> = {
+export const MODES: Record<
+  Mode,
+  { name: string; size: number; points: number; description: string }
+> = {
   termo: {
     name: "Termo",
     size: 1,
@@ -34,7 +37,8 @@ export function normalizeWord(w: string): string {
 }
 
 export function errorMessage(e: unknown): string {
-  if (e && typeof e === "object" && "message" in e && typeof e.message === "string") return e.message;
+  if (e && typeof e === "object" && "message" in e && typeof e.message === "string")
+    return e.message;
   return "Algo deu errado. Tente novamente.";
 }
 
@@ -75,6 +79,19 @@ export function typeLetter(letters: string[], sel: number, letter: string) {
     ns = any !== -1 ? any : Math.min(sel + 1, 4);
   }
   return { letters: next, sel: ns };
+}
+
+export const TURN_TIMEOUT_SECONDS = 60;
+
+export function turnSecondsRemaining(
+  lastActivityIso: string,
+  nowMs: number,
+  limitSeconds = TURN_TIMEOUT_SECONDS,
+): number {
+  const lastMs = new Date(lastActivityIso).getTime();
+  if (!Number.isFinite(lastMs)) return limitSeconds;
+  const elapsed = Math.max(0, Math.floor((nowMs - lastMs) / 1000));
+  return Math.max(0, limitSeconds - elapsed);
 }
 
 export function eraseLetter(letters: string[], sel: number) {

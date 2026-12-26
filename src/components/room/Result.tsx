@@ -12,7 +12,7 @@ import type { Guess, Room } from "./useRoom";
 const REASON: Record<string, string> = {
   solved: "descobriu todas as palavras",
   forfeit: "venceu por desistência",
-  timeout: "venceu por W.O. (inatividade)",
+  timeout: "venceu por inatividade na preparação",
 };
 
 export function Result({
@@ -41,7 +41,8 @@ export function Result({
   const modeName = isMode(room.mode) ? MODES[room.mode].name : room.mode;
 
   useEffect(() => {
-    if (room.rematch_room) void navigate({ to: "/sala/$roomId", params: { roomId: room.rematch_room } });
+    if (room.rematch_room)
+      void navigate({ to: "/sala/$roomId", params: { roomId: room.rematch_room } });
   }, [room.rematch_room, navigate]);
 
   async function rematch() {
@@ -51,9 +52,16 @@ export function Result({
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
-      <div className={"rounded-2xl p-6 text-center text-on-dark animate-in zoom-in-95 duration-500 " + (won ? "bg-brand-dark" : "bg-brand-ink")}>
+      <div
+        className={
+          "rounded-2xl p-6 text-center text-on-dark animate-in zoom-in-95 duration-500 " +
+          (won ? "bg-brand-dark" : "bg-brand-ink")
+        }
+      >
         <Trophy className="mx-auto h-10 w-10" />
-        <h1 className="mt-2 text-3xl font-extrabold">{won ? "Você venceu!" : `${oppName} venceu`}</h1>
+        <h1 className="mt-2 text-3xl font-extrabold">
+          {won ? "Você venceu!" : `${oppName} venceu`}
+        </h1>
         <p className="opacity-90">
           {won ? "Você" : oppName} {REASON[room.win_reason ?? ""] ?? ""} · {modeName}
         </p>
@@ -65,7 +73,11 @@ export function Result({
 
       <div className="grid gap-6 sm:grid-cols-2">
         <WordsCard title={`Palavras de ${oppName}`} words={oppWords} startDelay={300} />
-        <WordsCard title={`Suas palavras (${myName})`} words={myWords} startDelay={300 + oppWords.length * 1000} />
+        <WordsCard
+          title={`Suas palavras (${myName})`}
+          words={myWords}
+          startDelay={300 + oppWords.length * 1000}
+        />
       </div>
 
       <div className="grid grid-cols-2 gap-3 text-center">
@@ -75,8 +87,16 @@ export function Result({
 
       <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
         <Button size="lg" onClick={() => void rematch()} disabled={myRematch}>
-          {myRematch ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-          {myRematch ? `Aguardando ${oppName}…` : oppRematch ? `${oppName} quer revanche — aceitar` : "Pedir revanche"}
+          {myRematch ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <RotateCcw className="h-4 w-4" />
+          )}
+          {myRematch
+            ? `Aguardando ${oppName}…`
+            : oppRematch
+              ? `${oppName} quer revanche — aceitar`
+              : "Pedir revanche"}
         </Button>
         <Button size="lg" variant="outline" asChild>
           <Link to="/">Voltar ao lobby</Link>
@@ -87,9 +107,15 @@ export function Result({
         <h2 className="mb-3 font-bold">Histórico de tentativas</h2>
         <ol className="space-y-1.5">
           {guesses.map((g) => (
-            <li key={g.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border bg-card px-3 py-2">
+            <li
+              key={g.id}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border bg-card px-3 py-2"
+            >
               <span className="truncate text-sm">
-                <b className={g.user_id === userId ? "text-mine" : "text-opponent"}>{g.user_id === userId ? "Você" : oppName}</b> · #{g.turn_no}
+                <b className={g.user_id === userId ? "text-mine" : "text-opponent"}>
+                  {g.user_id === userId ? "Você" : oppName}
+                </b>{" "}
+                · #{g.turn_no}
               </span>
               <span className="flex gap-0.5">
                 {Array.from(g.guess).map((l, i) => (
@@ -104,7 +130,15 @@ export function Result({
   );
 }
 
-function WordsCard({ title, words, startDelay }: { title: string; words: string[]; startDelay: number }) {
+function WordsCard({
+  title,
+  words,
+  startDelay,
+}: {
+  title: string;
+  words: string[];
+  startDelay: number;
+}) {
   return (
     <div className="rounded-2xl border bg-card p-4">
       <h3 className="mb-3 text-sm font-semibold text-muted-foreground">{title}</h3>

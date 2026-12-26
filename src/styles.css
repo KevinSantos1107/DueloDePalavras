@@ -198,9 +198,15 @@
 }
 
 @keyframes tile-flip {
-  0% { transform: rotateX(0); }
-  50% { transform: rotateX(90deg); }
-  100% { transform: rotateX(0); }
+  0% {
+    transform: rotateX(0);
+  }
+  50% {
+    transform: rotateX(90deg);
+  }
+  100% {
+    transform: rotateX(0);
+  }
 }
 @keyframes tile-reveal-square {
   0% {
@@ -229,13 +235,38 @@
   }
 }
 @keyframes tile-pop {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.08); }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 @keyframes search-pulse {
-  0% { transform: scale(0.6); opacity: 0.7; }
-  100% { transform: scale(1.8); opacity: 0; }
+  0% {
+    transform: scale(0.6);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+@keyframes turn-bar-shrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.turn-bar-fill {
+  transform-origin: left center;
+  will-change: transform;
+  animation: turn-bar-shrink var(--turn-duration, 60s) linear var(--turn-delay, 0s) forwards;
 }
 @utility animate-tile-flip {
   animation: tile-flip 0.5s ease-in-out both;
@@ -250,13 +281,35 @@
   animation: search-pulse 1.8s ease-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .animate-tile-flip, .animate-tile-pop, .animate-search-pulse { animation: none; }
+  .animate-tile-flip,
+  .animate-tile-pop,
+  .animate-search-pulse {
+    animation: none;
+  }
+  .turn-bar-fill {
+    animation: none;
+    transform: scaleX(var(--turn-progress, 1));
+  }
 }
-body { font-family: var(--font-sans); }
+body {
+  font-family: var(--font-sans);
+}
 
-body { font-size: 15px; }
-@keyframes float-y { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-@utility animate-float { animation: float-y 4s ease-in-out infinite; }
+body {
+  font-size: 15px;
+}
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@utility animate-float {
+  animation: float-y 4s ease-in-out infinite;
+}
 
 .board-fit-termo {
   container-type: size;
